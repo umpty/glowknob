@@ -1,0 +1,135 @@
+/// Finds the cable to a display.
+@MainActor
+package protocol Wires: AnyObject {
+  /// Nothing when there is none, or when it is not certain which display it leads to.
+  func wire(to display: UInt32) -> (any Wire)?
+}
+
+/// Displays whose light macOS controls itself: the one of a MacBook, and those of Apple.
+@MainActor
+package protocol OwnLight: AnyObject {
+  /// From 0 to 1, or nothing when macOS does not control it.
+  func level(of display: UInt32) -> Double?
+  func set(_ level: Double, on display: UInt32) -> Bool
+}
+
+/// What the displays themselves can change, and what they said last.
+@MainActor
+package final class Controls {
+  /// Some displays write every value into memory that wears out, so a drag sends few.
+  package static let interval = Duration.milliseconds(200)
+
+  private final class Line {
+    let conversation: Conversation
+    var readings: [Feature: Reading] = [:]
+    var missing: Set<Feature> = []
+    var isAsking = false
+    /// What still has to be sent. Only the last value of a drag counts.
+    var wanted: [Feature: UInt16] = [:]
+    var isSending = false
+
+    init(_ conversation: Conversation) { self.conversation = conversation }
+  }
+
+  package var changed: (UInt32) -> Void = { _ in }
+  private let wires: any Wires
+  private let light: any OwnLight
+  private let pause: @Sendable (Duration) async -> Void
+  private var lines: [UInt32: Line] = [:]
+  private var tasks: [Task<Void, Never>] = []
+
+  package init(
+    wires: any Wires, light: any OwnLight,
+    pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+  ) {
+    self.wires = wires
+    self.light = light
+    self.pause = pause
+  }
+
+  package func share(_ feature: Feature, of display: UInt32) -> Double? {
+    if feature == .brightness, let level = light.level(of: display) { return level }
+    return lines[display]?.readings[feature]?.share
+  }
+
+  package func value(_ feature: Feature, of display: UInt32) -> UInt16? {
+    lines[display]?.readings[feature]?.value
+  }
+
+  /// Asks the display again, because it has buttons of its own. Nothing is sent before somebody looks: displays that
+  /// are asked while they wake up are known to fail.
+  package func ask(_ display: UInt32) {
+    guard light.level(of: display) == nil, let line = line(to: display), !line.isAsking,
+      !line.isSending
+    else { return }
+    line.isAsking = true
+    run {
+      for feature in Feature.allCases where !line.missing.contains(feature) {
+        let reply = await line.conversation.ask(feature)
+        guard self.lines[display] === line else { return }
+        switch reply {
+        case .reading(let reading) where reading.most > 0 || feature == .input:
+          if line.wanted[feature] == nil { line.readings[feature] = reading }
+        case .reading, .unsupported: line.missing.insert(feature)
+        case .silent: break
+        }
+      }
+      line.isAsking = false
+      self.changed(display)
+    }
+  }
+
+  package func set(_ feature: Feature, to share: Double, on display: UInt32) {
+    guard share.isFinite else { return }
+    if feature == .brightness, light.level(of: display) != nil {
+      _ = light.set(min(1, max(0, share)), on: display)
+      return
+    }
+    guard let reading = lines[display]?.readings[feature] else { return }
+    set(feature, toValue: reading.value(at: share), on: display)
+  }
+
+  package func set(_ feature: Feature, toValue value: UInt16, on display: UInt32) {
+    guard let line = lines[display], let old = line.readings[feature], old.value != value else {
+      return
+    }
+    line.readings[feature]?.value = value
+    line.wanted[feature] = value
+    guard !line.isSending else { return }
+    line.isSending = true
+    run {
+      while let (feature, value) = line.wanted.first {
+        line.wanted[feature] = nil
+        _ = await line.conversation.change(feature, to: value)
+        await self.pause(Self.interval)
+      }
+      line.isSending = false
+    }
+  }
+
+  package func forget(allBut displays: Set<UInt32>) {
+    lines = lines.filter { displays.contains($0.key) }
+  }
+
+  /// Waits until everything that was begun is done.
+  package func settle() async {
+    while !tasks.isEmpty {
+      let now = tasks
+      tasks = []
+      for task in now { await task.value }
+    }
+  }
+
+  private func run(_ work: @escaping @MainActor () async -> Void) {
+    tasks.removeAll { $0.isCancelled }
+    tasks.append(Task { await work() })
+  }
+
+  private func line(to display: UInt32) -> Line? {
+    if let line = lines[display] { return line }
+    guard let wire = wires.wire(to: display) else { return nil }
+    let line = Line(Conversation(wire, pause: pause))
+    lines[display] = line
+    return line
+  }
+}

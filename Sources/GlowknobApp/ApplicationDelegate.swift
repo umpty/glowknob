@@ -9,7 +9,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     Host(
       displays: SystemDisplays(),
       trials: SystemTrials(program: Bundle.main.executableURL ?? Bundle.main.bundleURL),
-      surface: SystemSurface(), defaults: UserDefaults.standard,
+      surface: SystemSurface(), wires: SystemWires(), light: SystemOwnLight(),
+      defaults: UserDefaults.standard,
       present: { $0.present(on: $1) }))
   private var statusItem: NSStatusItem?
   private var waking: Task<Void, Never>?

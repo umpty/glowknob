@@ -32,18 +32,25 @@ package final class Lights {
   /// A display is told a new value at most this often. Bursts of changes are known to hang the display of a Mac.
   package static let interval = Duration.milliseconds(50)
 
+  /// The part of the slider below the lowest light of the display itself.
+  package static let dark = 0.25
+
   private let shade: Shade
+  private let controls: Controls
   private let displays: any Displays
   private let storage: any PreferencesStorage
   private let later: any Later
   private var shares: [String: Double]
   private var isWaiting = false
   private var changed: Set<String> = []
+  private var lights: [UInt32: Double] = [:]
 
   package init(
-    shade: Shade, displays: any Displays, storage: any PreferencesStorage, later: any Later
+    shade: Shade, controls: Controls, displays: any Displays, storage: any PreferencesStorage,
+    later: any Later
   ) {
     self.shade = shade
+    self.controls = controls
     self.displays = displays
     self.storage = storage
     self.later = later
@@ -52,12 +59,20 @@ package final class Lights {
   }
 
   package func level(of display: Display) -> Double {
-    ((shares[display.key] ?? 1) - Shade.darkest) / (1 - Shade.darkest)
+    let shade = ((shares[display.key] ?? 1) - Shade.darkest) / (1 - Shade.darkest)
+    guard let light = controls.share(.brightness, of: display.id) else { return shade }
+    return shade < 1 ? Self.dark * shade : Self.dark + (1 - Self.dark) * light
   }
 
   package func set(_ level: Double, on display: Display) {
     guard level.isFinite else { return }
-    shares[display.key] = Shade.darkest + (1 - Shade.darkest) * min(1, max(0, level))
+    let level = min(1, max(0, level))
+    var shade = level
+    if controls.share(.brightness, of: display.id) != nil {
+      shade = min(1, level / Self.dark)
+      lights[display.id] = max(0, (level - Self.dark) / (1 - Self.dark))
+    }
+    shares[display.key] = Shade.darkest + (1 - Shade.darkest) * shade
     changed.insert(display.key)
     if !isWaiting { flush() }
   }
@@ -66,6 +81,7 @@ package final class Lights {
   package func settle() {
     let all = displays.all
     shade.forget(allBut: Set(all.map(\.id)))
+    controls.forget(allBut: Set(all.map(\.id)))
     for display in all { apply(display) }
   }
 
@@ -77,7 +93,9 @@ package final class Lights {
       return
     }
     for display in displays.all where changed.contains(display.key) { apply(display) }
+    for (display, light) in lights { controls.set(.brightness, to: light, on: display) }
     changed = []
+    lights = [:]
     storage.set(shares, forKey: Self.storageKey)
     isWaiting = true
     later.after(Self.interval) { [weak self] in self?.flush() }
