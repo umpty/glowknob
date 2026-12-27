@@ -17,41 +17,39 @@ let package = Package(
   name: "glowknob",
   platforms: [.macOS(.v15)],
   products: [
-    .library(
-      name: "Glowknob",
-      targets: ["Glowknob"]
-    ),
     .executable(
       name: "glowknob",
-      targets: ["GlowknobCLI"]
-    ),
-  ],
-  dependencies: [
-    .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
-    .package(url: "https://github.com/apple/swift-system", from: "1.9.1"),
+      targets: ["GlowknobApp"]
+    )
   ],
   targets: [
     .target(
-      name: "Glowknob",
+      name: "GlowknobCore",
+      swiftSettings: settings
+    ),
+    .target(
+      name: "GlowknobInterface",
+      dependencies: ["GlowknobCore"],
+      swiftSettings: settings
+    ),
+    .target(
+      name: "GlowknobSystem",
+      dependencies: ["GlowknobCore", "GlowknobInterface"],
       swiftSettings: settings
     ),
     .executableTarget(
-      name: "GlowknobCLI",
-      dependencies: [
-        "Glowknob",
-        .product(name: "ArgumentParser", package: "swift-argument-parser"),
-        .product(name: "SystemPackage", package: "swift-system"),
-      ],
+      name: "GlowknobApp",
+      dependencies: ["GlowknobCore", "GlowknobInterface", "GlowknobSystem"],
       swiftSettings: settings
     ),
     .testTarget(
       name: "GlowknobTests",
-      dependencies: ["Glowknob"],
+      dependencies: ["GlowknobCore", "GlowknobInterface"],
       swiftSettings: settings
     ),
     .testTarget(
-      name: "GlowknobCLITests",
-      dependencies: ["GlowknobCLI"],
+      name: "GlowknobSystemTests",
+      dependencies: ["GlowknobCore", "GlowknobInterface", "GlowknobSystem", "GlowknobApp"],
       swiftSettings: settings
     ),
   ],

@@ -8,8 +8,40 @@ make check
 
 runs the lint, tests and audit of CI. `make fmt` formats. A change is ready when `make check` passes.
 
+`make bundle` puts the application and a disk image into `dist`.
+
 ## Requirements
 
-- Swift, the version in `.swift-version` or newer: on macOS from Xcode, on Linux through [swiftly](https://www.swift.org/install) or `make toolchain`
+- macOS with Xcode, for the version of Swift in `.swift-version` or newer
 - make, curl, git, jq and openssl
 - `make setup` installs the remaining tools
+
+## Views
+
+The tests draw every window without showing it. To look at them:
+
+```sh
+mkdir -p /tmp/views && GLOWKNOB_PICTURES=/tmp/views swift test
+```
+
+## Tests
+
+`make check` reads the displays of the Mac and changes none of them: the only display that a test names in a change does not exist.
+
+`live/run.sh` installs the disk image, uses it and changes the display, so it only runs on a worker of GitHub, in `live.yml`. Its pictures are an artifact of the run.
+
+## On a real display
+
+Not tried yet, because a worker has one display that does not exist:
+
+1. Choose a sharp size that System Settings does not list, and wait 15 seconds without touching anything. The old size is back.
+2. Choose it again, and press Command K. It stays after quitting glowknob, and after a restart.
+3. Choose the highest refresh rate, and keep it. The menu of the display itself shows the same number.
+4. With two displays, choose a size on the second one. The question is on that display, and the first one stays as it is.
+5. Pull the cable out while the question is open, and connect it again. The old size is back.
+
+## Deviations
+
+- Coverage is 80 percent. The start of the application and everything that changes a real display cannot run in `make check`. The live tests cover what a virtual Mac has.
+- There is no Xcode project and no App Sandbox. The reasons are in [docs/brief.md](docs/brief.md#deviations).
+- `.github/platforms` has macOS only, because everything here builds on its frameworks.
