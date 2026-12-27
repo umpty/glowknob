@@ -1,6 +1,7 @@
 import AppKit
 import ColorSync
 package import GlowknobCore
+import GlowknobInterface
 
 @MainActor
 package final class SystemDisplays: Displays {
@@ -60,11 +61,5 @@ package final class SystemDisplays: Displays {
       try? await Task.sleep(for: Self.calm)
       if !Task.isCancelled { self?.changed() }
     }
-  }
-}
-
-extension NSScreen {
-  package var number: UInt32? {
-    (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
   }
 }

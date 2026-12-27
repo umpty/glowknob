@@ -1,5 +1,6 @@
 import AppKit
 package import GlowknobCore
+import GlowknobInterface
 
 /// The curves of CoreGraphics, and a window that lets every click through.
 @MainActor

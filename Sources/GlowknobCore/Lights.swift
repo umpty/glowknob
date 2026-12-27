@@ -64,6 +64,20 @@ package final class Lights {
     return shade < 1 ? Self.dark * shade : Self.dark + (1 - Self.dark) * light
   }
 
+  /// Goes on from where the slider is, and returns where it is then.
+  package func change(by change: Double, on display: Display) -> Double {
+    let level = level(of: display)
+    var next = level + change
+    if change < 0 ? level > Self.dark : level >= Self.dark,
+      let light = controls.share(
+        .brightness, of: display.id, changedBy: change / (1 - Self.dark))
+    {
+      next = Self.dark + (1 - Self.dark) * light
+    }
+    set(next, on: display)
+    return min(1, max(0, next))
+  }
+
   package func set(_ level: Double, on display: Display) {
     guard level.isFinite else { return }
     let level = min(1, max(0, level))

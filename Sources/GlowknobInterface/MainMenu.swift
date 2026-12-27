@@ -25,6 +25,7 @@ package final class MainMenu: NSObject, NSMenuDelegate {
   }
 
   package let menu = NSMenu()
+  package var showSettings: () -> Void = {}
   private let displays: any Displays
   private let switcher: Switcher
   private let lights: Lights
@@ -58,6 +59,9 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     for display in all { add(display) }
     if all.isEmpty { menu.addItem(note("No display")) }
     menu.addItem(.separator())
+    let settings = item("Settings…", #selector(settingsItem))
+    settings.keyEquivalent = ","
+    menu.addItem(settings)
     let quit = item("Quit glowknob", #selector(quitItem))
     quit.keyEquivalent = "q"
     menu.addItem(quit)
@@ -185,6 +189,8 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     }
     controls.set(.input, toValue: choice.input.rawValue, on: choice.display)
   }
+
+  @objc private func settingsItem() { showSettings() }
 
   @objc private func quitItem() { NSApp.terminate(nil) }
 }
