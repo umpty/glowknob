@@ -14,14 +14,16 @@ package enum Words {
   package static func problem(_ problem: Switcher.Problem) -> String {
     switch problem {
     case .refused: "Refused by macOS"
-    case .stuck: "macOS chose another resolution"
+    case .stuck: "macOS chose something else"
     case .died: "Could not change, nothing was kept"
     }
   }
 
-  package static func question(_ wish: ModeWish) -> String {
-    let rate = wish.mode.refreshRate > 0 ? " at \(rate(wish.mode.refreshRate))" : ""
-    return "Keep \(size(wish.mode.size))\(rate)?"
+  package static func question(_ wish: Wish) -> String {
+    let modes = wish.changes.compactMap(\.mode)
+    guard wish.changes.count == 1, let mode = modes.first else { return "Keep this arrangement?" }
+    let rate = mode.refreshRate > 0 ? " at \(rate(mode.refreshRate))" : ""
+    return "Keep \(size(mode.size))\(rate)?"
   }
 
   package static func countdown(_ seconds: Int) -> String { "Goes back in \(seconds) s" }

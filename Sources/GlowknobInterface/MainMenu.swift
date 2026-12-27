@@ -30,13 +30,18 @@ package final class MainMenu: NSObject, NSMenuDelegate {
   private let switcher: Switcher
   private let lights: Lights
   private let controls: Controls
+  private let arrangements: Arrangements
   private var refreshes: [UInt32: () -> Void] = [:]
 
-  package init(displays: any Displays, switcher: Switcher, lights: Lights, controls: Controls) {
+  package init(
+    displays: any Displays, switcher: Switcher, lights: Lights, controls: Controls,
+    arrangements: Arrangements
+  ) {
     self.displays = displays
     self.switcher = switcher
     self.lights = lights
     self.controls = controls
+    self.arrangements = arrangements
     super.init()
     menu.autoenablesItems = false
     menu.delegate = self
@@ -58,6 +63,10 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     let all = displays.all
     for display in all { add(display) }
     if all.isEmpty { menu.addItem(note("No display")) }
+    if all.count > 1 {
+      menu.addItem(.separator())
+      menu.addItem(submenu("Arrangement", value: nil, arrangementItems()))
+    }
     menu.addItem(.separator())
     let settings = item("Settings…", #selector(settingsItem))
     settings.keyEquivalent = ","
@@ -156,6 +165,19 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     return item
   }
 
+  private func arrangementItems() -> [NSMenuItem] {
+    let back = item("Put Back", #selector(putBack))
+    back.isEnabled = arrangements.changes?.isEmpty == false && switcher.state == .idle
+    let automatic = item("Put Back When Connected", #selector(switchPutsBack))
+    automatic.state = arrangements.putsBack ? .on : .off
+    let save = item(arrangements.hasOne ? "Save Again" : "Save", #selector(saveArrangement))
+    save.isEnabled = arrangements.canSave
+    return [
+      save, back,
+      .separator(), automatic,
+    ]
+  }
+
   private func submenu(_ title: String, value: String?, _ items: [NSMenuItem]) -> NSMenuItem {
     let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
     let submenu = NSMenu()
@@ -189,6 +211,10 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     }
     controls.set(.input, toValue: choice.input.rawValue, on: choice.display)
   }
+
+  @objc private func saveArrangement() { arrangements.save() }
+  @objc private func putBack() { arrangements.putBack() }
+  @objc private func switchPutsBack() { arrangements.putsBack.toggle() }
 
   @objc private func settingsItem() { showSettings() }
 

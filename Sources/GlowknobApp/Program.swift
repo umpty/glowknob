@@ -24,17 +24,17 @@ enum Program {
     let words = Array(CommandLine.arguments.dropFirst())
     switch words.first {
     case nil: start()
-    case ModeWish.word: tryMode(words)
+    case Wish.word: tryChange(words)
     case "--version" where words.count == 1: end(version, .success)
     case "--help" where words.count == 1, "-h" where words.count == 1: end(usage, .success)
     default: end(usage, .wrongUsage)
     }
   }
 
-  /// A process of its own shows the mode, see `Trial`.
-  private static func tryMode(_ words: [String]) {
-    guard let wish = ModeWish(words: words) else {
-      return end("glowknob: \(ModeWish.word) is not for people", .wrongUsage)
+  /// A process of its own shows the change, see `Trial`.
+  private static func tryChange(_ words: [String]) {
+    guard let wish = Wish(words: words) else {
+      return end("glowknob: \(Wish.word) is not for people", .wrongUsage)
     }
     let news = Trial.run(wish, on: SystemTrialMachine())
     exit(news == .kept || news == .back ? Status.success.rawValue : Status.failure.rawValue)

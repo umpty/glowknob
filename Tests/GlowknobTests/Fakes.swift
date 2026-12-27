@@ -26,8 +26,13 @@ enum Desk {
   static let modes = [plain, fast, film, sharp, large, largeSlow, twin, unfit]
 }
 
-func display(_ id: UInt32 = 1, _ name: String = "Desk", current: Mode = Desk.plain) -> Display {
-  Display(id: id, key: "\(id)", name: name, list: ModeList(Desk.modes, current: current))
+func display(
+  _ id: UInt32 = 1, _ name: String = "Desk", current: Mode = Desk.plain,
+  at place: Place = Place(x: 0, y: 0)
+) -> Display {
+  Display(
+    id: id, key: "key \(id)", name: name, list: ModeList(Desk.modes, current: current), place: place
+  )
 }
 
 @MainActor
@@ -41,15 +46,17 @@ final class FakeDisplays: Displays {
 final class FakeTrials: Trials {
   final class Running: RunningTrial {
     private(set) var answers: [TrialAnswer] = []
+    private(set) var isKilled = false
     func answer(_ answer: TrialAnswer) { answers.append(answer) }
+    func kill() { isKilled = true }
   }
 
   var starts = true
-  private(set) var wishes: [ModeWish] = []
+  private(set) var wishes: [Wish] = []
   private(set) var running: [Running] = []
   private(set) var hear: [@MainActor (TrialNews?) -> Void] = []
 
-  func start(_ wish: ModeWish, heard: @escaping @MainActor (TrialNews?) -> Void)
+  func start(_ wish: Wish, heard: @escaping @MainActor (TrialNews?) -> Void)
     -> (any RunningTrial)?
   {
     guard starts else { return nil }
@@ -60,43 +67,66 @@ final class FakeTrials: Trials {
   }
 }
 
-/// A display that does what macOS would do, or what it should not do.
+/// Displays that do what macOS would do, or what it should not do.
 final class FakeMachine: TrialMachine {
   enum Fault { case refuses, ignores, choosesAnother, losesItWhenKept, neverGoesBack }
 
   var fault: Fault?
   var answer = TrialAnswer.silence
-  private(set) var shown: Mode
-  private(set) var lasting: Mode
+  /// Pulled out while the question is open.
+  var pulled: UInt32?
+  private(set) var shown: [UInt32: Change]
+  private(set) var lasting: [UInt32: Change]
   private(set) var told: [TrialNews] = []
   private(set) var seconds: Int?
-  /// The mode that was on the display while the question was open.
-  private(set) var asked: Mode?
+  /// What was on the displays while the question was open.
+  private(set) var asked: [UInt32: Change]?
+  private(set) var sets: [Bool] = []
 
-  init(_ mode: Mode = Desk.plain) { (shown, lasting) = (mode, mode) }
+  init(_ displays: [UInt32] = [1]) {
+    let all = displays.enumerated().map { number, id in
+      (id, Change(display: id, mode: Desk.plain, place: Place(x: number * 2560, y: 0)))
+    }
+    shown = Dictionary(uniqueKeysWithValues: all)
+    lasting = shown
+  }
 
-  func modes(of display: UInt32) -> [Mode] { display == 1 ? Desk.modes : [] }
-  func current(of display: UInt32) -> Mode? { display == 1 ? shown : nil }
+  func modes(of display: UInt32) -> [Mode] { shown[display] == nil ? [] : Desk.modes }
+  func current() -> [Change] { shown.values.sorted { $0.display < $1.display } }
 
-  func set(_ mode: Mode, on display: UInt32, lasting: Bool) -> Bool {
-    let isBack = mode == self.lasting
+  private func apply(_ changes: [Change], to all: inout [UInt32: Change]) {
+    for change in changes {
+      all[change.display] = Change(
+        display: change.display, mode: change.mode ?? all[change.display]?.mode,
+        place: change.place ?? all[change.display]?.place)
+    }
+  }
+
+  func set(_ changes: [Change], lasting: Bool) -> Bool {
+    sets.append(lasting)
+    let isBack = changes.allSatisfy { $0 == self.lasting[$0.display] }
     if fault == .refuses, !isBack { return false }
     if fault == .neverGoesBack, isBack { return true }
     if fault == .ignores { return true }
-    if fault == .losesItWhenKept, lasting {
-      shown = Desk.film
-      return true
-    }
-    shown = fault == .choosesAnother && !isBack ? Desk.film : mode
-    if lasting { self.lasting = mode }
+    let isOther = fault == .choosesAnother && !isBack || fault == .losesItWhenKept && lasting
+    let real = isOther ? changes.map { Change(display: $0.display, mode: Desk.film) } : changes
+    apply(real, to: &shown)
+    if lasting, !isOther { apply(changes, to: &self.lasting) }
     return true
   }
 
-  func shows(_ mode: Mode, on display: UInt32) -> Bool { shown.looksLike(mode) }
+  func shows(_ changes: [Change]) -> Bool {
+    changes.allSatisfy { change in
+      guard let now = shown[change.display] else { return false }
+      return (change.mode.map { now.mode?.looksLike($0) == true } ?? true)
+        && (change.place.map { $0 == now.place } ?? true)
+    }
+  }
 
   func answer(within seconds: Int) -> TrialAnswer {
     self.seconds = seconds
     asked = shown
+    if let pulled { shown[pulled] = nil }
     return answer
   }
 
