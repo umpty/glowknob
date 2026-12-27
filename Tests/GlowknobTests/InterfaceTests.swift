@@ -1,0 +1,202 @@
+import AppKit
+import GlowknobCore
+import GlowknobInterface
+import Testing
+
+@MainActor
+struct InterfaceTests {
+  @MainActor
+  private final class Stage {
+    let displays: FakeDisplays
+    let trials = FakeTrials()
+    var shown: [(window: NSWindow, display: UInt32)] = []
+    private(set) lazy var application = Application(
+      Host(
+        displays: displays, trials: trials,
+        present: { [weak self] in self?.shown.append(($0, $1)) }))
+
+    init(_ all: [Display] = [display()]) { displays = FakeDisplays(all) }
+
+    var menu: NSMenu {
+      application.menu.menuNeedsUpdate(application.menu.menu)
+      return application.menu.menu
+    }
+
+    func item(_ path: String...) throws -> NSMenuItem {
+      var menu: NSMenu? = self.menu
+      var item: NSMenuItem?
+      for title in path {
+        item = menu?.items.first { $0.title == title }
+        menu = item?.submenu
+      }
+      return try #require(item)
+    }
+
+    func hear(_ news: TrialNews?, from trial: Int? = nil) throws {
+      let place = trial ?? trials.hear.count - 1
+      try #require(trials.hear.indices.contains(place))
+      trials.hear[place](news)
+    }
+
+    /// What the process of the last trial was told.
+    func answers() throws -> [TrialAnswer] { try #require(trials.running.last).answers }
+
+    func click(_ item: NSMenuItem) throws {
+      #expect(item.isEnabled)
+      let action = try #require(item.action as Selector?)
+      #expect(NSApplication.shared.sendAction(action, to: item.target, from: item))
+    }
+  }
+
+  @Test func eachDisplayHasItsSizesAndRates() throws {
+    let stage = Stage([display(1, "Left"), display(2, "Right", current: Desk.sharp)])
+    #expect(
+      stage.menu.items.map(\.title) == [
+        "Left", "Resolution", "Refresh Rate", "Right", "Resolution", "Refresh Rate", "",
+        "Quit glowknob",
+      ])
+    #expect(try stage.item("Resolution").badge?.stringValue == "2560 × 1440")
+    #expect(try stage.item("Refresh Rate").badge?.stringValue == "60 Hz")
+    #expect(
+      try stage.item("Refresh Rate").submenu?.items.map(\.title) == ["144 Hz", "60 Hz", "59.94 Hz"])
+  }
+
+  @Test func sharpSizesComeFirst() throws {
+    let stage = Stage()
+    let sizes = try #require(try stage.item("Resolution").submenu)
+    #expect(sizes.items.map(\.title) == ["2560 × 1440", "1280 × 720", "", "Not Sharp"])
+    #expect(sizes.items.map(\.state) == [.off, .off, .off, .on])
+    let plain = try stage.item("Resolution", "Not Sharp", "2560 × 1440")
+    #expect(plain.state == .on)
+    #expect(plain.badge?.stringValue == "Native")
+  }
+
+  @Test func aDisplayWithoutSharpSizesHasOneList() throws {
+    let modes = [mode(1, 1920, 1080, at: 0), mode(2, 1280, 720, at: 0)]
+    let stage = Stage([
+      Display(id: 1, key: "1", name: "Old", list: ModeList(modes, current: modes[0]))
+    ])
+    #expect(
+      try stage.item("Resolution").submenu?.items.map(\.title) == ["1920 × 1080", "1280 × 720"])
+    #expect(!stage.menu.items.contains { $0.title == "Refresh Rate" })
+  }
+
+  @Test func saysWhenThereIsNoDisplay() {
+    let stage = Stage([])
+    #expect(stage.menu.items.first?.title == "No display")
+  }
+
+  @Test func asksOnTheDisplayThatChanged() throws {
+    let stage = Stage([display(1, "Left"), display(9, "Right")])
+    let right = try #require(stage.menu.items.last { $0.title == "Resolution" }?.submenu)
+    try stage.click(try #require(right.items.first))
+    #expect(stage.trials.wishes.first?.display == 9)
+    #expect(stage.trials.wishes.first?.mode == Desk.sharp)
+    #expect(stage.shown.isEmpty)
+    try stage.hear(.on)
+    #expect(stage.shown.map(\.display) == [9])
+    #expect(try !stage.item("Resolution", "2560 × 1440").isEnabled)
+    stage.displays.changed()
+    #expect(stage.shown.count == 2)
+    try stage.hear(.kept)
+    try stage.hear(nil)
+    #expect(stage.application.question == nil)
+    #expect(stage.application.switcher.problem == nil)
+    #expect(try stage.item("Resolution", "2560 × 1440").isEnabled)
+  }
+
+  private func ask(_ stage: Stage) throws -> NSWindow {
+    try stage.click(stage.item("Refresh Rate", "144 Hz"))
+    try stage.hear(.on)
+    return try #require(stage.shown.last?.window)
+  }
+
+  private func key(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [])
+    throws -> NSEvent
+  {
+    try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+        context: nil, characters: characters, charactersIgnoringModifiers: characters,
+        isARepeat: false, keyCode: code))
+  }
+
+  @Test func onlyKeepKeeps() throws {
+    let stage = Stage()
+    #expect(try ask(stage).performKeyEquivalent(with: key("k", 40, .command)))
+    #expect(try stage.answers() == [.keep])
+  }
+
+  @Test func returnGoesBack() throws {
+    let stage = Stage()
+    #expect(try ask(stage).performKeyEquivalent(with: key("\r", 36)))
+    #expect(try stage.answers() == [.goBack])
+  }
+
+  @Test func escapeGoesBack() throws {
+    let stage = Stage()
+    let window = try ask(stage)
+    window.cancelOperation(nil)
+    #expect(try stage.answers() == [.goBack])
+    #expect(stage.application.question == nil)
+  }
+
+  @Test func saysWhatWentWrong() throws {
+    let stage = Stage()
+    for (news, text) in [
+      (TrialNews.refused, "Refused by macOS"), (.stuck, "macOS chose another resolution"),
+    ] {
+      try stage.click(stage.item("Refresh Rate", "144 Hz"))
+      try stage.hear(news)
+      try stage.hear(nil)
+      #expect(stage.menu.items.dropFirst().first?.title == text)
+    }
+    _ = try ask(stage)
+    try stage.hear(nil)
+    #expect(stage.application.question == nil)
+    #expect(stage.menu.items.dropFirst().first?.title == "Could not change, nothing was kept")
+    stage.trials.starts = false
+    try stage.click(stage.item("Refresh Rate", "144 Hz"))
+    #expect(stage.application.switcher.problem?.reason == .died)
+    #expect(stage.application.switcher.state == .idle)
+  }
+
+  @Test func newsOfAnEarlierTrialIsNotHeard() throws {
+    let stage = Stage()
+    _ = try ask(stage)
+    try stage.hear(nil)
+    _ = try ask(stage)
+    try stage.hear(nil, from: 0)
+    #expect(stage.application.question != nil)
+  }
+
+  /// With GLOWKNOB_PICTURES set, the pictures are written into that folder.
+  @Test func drawsTheQuestion() throws {
+    let stage = Stage()
+    let window = try ask(stage)
+    for (look, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+      window.appearance = NSAppearance(named: look)
+      window.layoutIfNeeded()
+      let inner = try #require(window.contentView)
+      // SAFETY: AppKit keeps the frame of the window for as long as its content is in it.
+      let content = unsafe inner.superview ?? inner
+      let picture = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+      content.cacheDisplay(in: content.bounds, to: picture)
+      #expect(picture.size.width == 320)
+      try save(picture, "question-\(name)")
+    }
+    #expect(!window.isVisible)
+  }
+
+  @Test func drawsTheMark() throws {
+    #expect(Mark.image.isTemplate)
+    let data = try #require(Mark.image.tiffRepresentation)
+    try save(try #require(NSBitmapImageRep(data: data)), "mark")
+  }
+
+  private func save(_ picture: NSBitmapImageRep, _ name: String) throws {
+    guard let folder = ProcessInfo.processInfo.environment["GLOWKNOB_PICTURES"] else { return }
+    try picture.representation(using: .png, properties: [:])?.write(
+      to: URL(filePath: folder).appending(path: "\(name).png"))
+  }
+}
