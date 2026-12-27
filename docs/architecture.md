@@ -2,42 +2,59 @@
 
 ## Context
 
-What the program talks to: users, files, services, devices.
+glowknob is a menu bar application. It reads and changes the displays through CoreGraphics. It opens no network connection. The live tests look for one.
 
 ## Components
 
 | Component | Responsible for | May depend on |
 |---|---|---|
-| | | |
+| `GlowknobCore` | Values and rules: which modes there are to choose from, `Trial`, which shows a change and takes it back, and `Switcher`, which starts it and asks. No windows and nothing of macOS | Foundation |
+| `GlowknobInterface` | The menu, the question and the mark, and `Application`, which connects the parts. Reaches the system only through protocols | `GlowknobCore`, AppKit |
+| `GlowknobSystem` | The real displays, and the process that changes them | `GlowknobCore`, `GlowknobInterface`, CoreGraphics |
+| `GlowknobApp` | The symbol in the menu bar, and the start | All |
 
 ## Concurrency
 
-The one model the program uses: which threads or tasks exist, what each owns, how they communicate.
+The main actor owns all state. Nothing polls: macOS tells when a display comes, goes or changes. A change of a display happens in a process of its own, which has one thread, waits for one answer and ends.
 
 ## Data
 
-What is stored, where, in which format, and how the format is versioned.
+Nothing is stored.
 
 ## Flows
 
-The paths that matter most, step by step.
+**A mode.** The application starts itself once more, with the change as a word of the command, and a pipe to it. That process makes the change "for this application only", reads back whether the display shows it, and says so. Only then the question appears, on that display. `keep` through the pipe makes the change last. Everything else takes it back: another word, the end of the pipe, and 15 seconds of silence, by the clock of the process and not by that of the application.
+
+| What goes wrong | What takes the mode back |
+|---|---|
+| Nobody can see anything | The clock of the process |
+| The application crashes, is killed or quits | The end of the pipe |
+| The application hangs | The clock of the process |
+| The process crashes or is killed | macOS, because the change was only for that process |
+| Both are killed | macOS |
+
+**Back.** The process puts every display as it was in one change, and reads it back too. When that fails, the menu says that macOS chose something else.
 
 ## Threats
 
 | Asset | Entry point | Trust boundary | Threat | Defence |
 |---|---|---|---|---|
-| | | | | |
+| The picture on the display | A mode | macOS lists modes that a display or its cable cannot show | Nobody can see how to go back | The table above |
+| The person who reads the menu | The name of a display | A display chooses its own name | Line breaks, invisible or reversing characters, endless names | They are taken out, and a name is cut at 48 characters |
+| The displays | The words of the command | Every program of the same user | A change that does not go back | The words are read into values with limits. A mode without a question is refused |
 
-Out of scope:
+Out of scope: a program that already runs as the same user, which can change the displays by itself.
 
 ## Constraints
 
-Supported platforms and the reference machine that budgets are measured on.
+macOS 15, 26 and 27, on Apple silicon and Intel. The live tests run on Apple silicon.
 
 | Budget | Target | Measured by |
 |---|---|---|
-| | | |
+| Processor when idle for 60 s | under 0.05 s | `live/run.sh` |
+| Memory | under 40 MB | `live/run.sh` |
+| Disk image | under 3 MB | `make bundle` |
 
 ## Design tokens
 
-For a project with a screen: the file that defines them.
+The menu is one of the system, so its sizes and colours are too. `Sources/GlowknobInterface/Theme.swift` has the rest.
