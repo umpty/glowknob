@@ -148,6 +148,10 @@ final class FakeLater: Later {
     planned.append(action)
   }
 
+  func passFirst() {
+    if !planned.isEmpty { planned.removeFirst()() }
+  }
+
   func pass() {
     let now = planned
     planned = []
@@ -178,6 +182,12 @@ final class FakeSurface: Surface {
 
   func cover(_ display: UInt32, opacity: Double) {
     covers[display] = opacity == 0 ? nil : opacity
+  }
+
+  var clicked: (UInt32) -> Void = { _ in }
+  private(set) var black: Set<UInt32> = []
+  func blacken(_ display: UInt32, _ isBlack: Bool) {
+    if isBlack { black.insert(display) } else { black.remove(display) }
   }
 
   func top(of display: UInt32) -> Float? { curves(of: display)?.red.last }

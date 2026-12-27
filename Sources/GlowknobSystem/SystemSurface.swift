@@ -2,10 +2,28 @@ import AppKit
 package import GlowknobCore
 import GlowknobInterface
 
+/// Hears a click, also one that comes from another program.
+private final class ClickView: NSView {
+  private let clicked: () -> Void
+
+  init(clicked: @escaping () -> Void) {
+    self.clicked = clicked
+    super.init(frame: .zero)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseUp(with event: NSEvent) { clicked() }
+}
+
 /// The curves of CoreGraphics, and a window that lets every click through.
 @MainActor
 package final class SystemSurface: Surface {
+  package var clicked: (UInt32) -> Void = { _ in }
   private var covers: [UInt32: NSWindow] = [:]
+  private var black: [UInt32: NSWindow] = [:]
 
   package init() {}
 
@@ -42,6 +60,19 @@ package final class SystemSurface: Surface {
     covers[display] = window
     window.setFrame(screen.frame, display: true)
     window.alphaValue = opacity
+    window.orderFrontRegardless()
+  }
+
+  package func blacken(_ display: UInt32, _ isBlack: Bool) {
+    guard isBlack, let screen = NSScreen.screens.first(where: { $0.number == display }) else {
+      black.removeValue(forKey: display)?.close()
+      return
+    }
+    let window = black[display] ?? Self.cover()
+    black[display] = window
+    window.ignoresMouseEvents = false
+    window.contentView = ClickView { [weak self] in self?.clicked(display) }
+    window.setFrame(screen.frame, display: true)
     window.orderFrontRegardless()
   }
 

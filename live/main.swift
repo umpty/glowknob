@@ -172,6 +172,59 @@ func start() {
 
 func helpers() -> String { run("/usr/bin/pgrep", ["-f", "glowknob try"]) }
 
+// MARK: A long time
+
+func measure() -> (megabytes: Double, seconds: Double) {
+  guard let process = running()?.processIdentifier else { return (0, 0) }
+  var usage = rusage_info_v4()
+  withUnsafeMutablePointer(to: &usage) { pointer in
+    _ = pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+      proc_pid_rusage(process, RUSAGE_INFO_V4, $0)
+    }
+  }
+  var base = mach_timebase_info()
+  mach_timebase_info(&base)
+  let ticks = Double(usage.ri_user_time + usage.ri_system_time)
+  return (
+    Double(usage.ri_phys_footprint) / 1_048_576,
+    ticks * Double(base.numer) / Double(base.denom) / 1e9
+  )
+}
+
+if out.lastPathComponent == "soak" {
+  let length = Double(CommandLine.arguments[2]) ?? 0
+  let start = Date()
+  let begin = measure()
+  var warm = begin
+  var turn = 0
+  while Date().timeIntervalSince(start) < length {
+    turn += 1
+    slide(to: Double.random(in: 0...1))
+    key(53)
+    if turn % 10 == 0 {
+      if openMenu() { _ = press(menuItems().first { isNamed($0, "Settings…") }) }
+      wait(0.5)
+    }
+    if turn % 25 == 0 {
+      _ = chooseAnother()
+      if waitFor(10, { button("Go Back") != nil }) != nil { _ = press(button("Go Back")) }
+      wait(2)
+    }
+    if turn % 20 == 0 {
+      let now = measure()
+      let seconds = Date().timeIntervalSince(start)
+      if seconds < length / 5 { warm = now }
+      print("\(Int(seconds)) s: \(now.megabytes) MB, \(now.seconds) s of the processor")
+    }
+  }
+  let end = measure()
+  let share = (end.seconds - begin.seconds) / length * 100
+  check(
+    "memory stays flat", end.megabytes - warm.megabytes < 8 && end.megabytes > 0,
+    "\(warm.megabytes) MB, \(end.megabytes) MB, \(share)% of a core, \(turn) turns")
+  exit(failures == 0 ? 0 : 1)
+}
+
 // MARK: The tests
 
 guard waitFor(20, { statusItem() != nil }) != nil else {
@@ -339,7 +392,8 @@ check(
   "and the old one again", waitFor(10) { shown() == before && 14...16 ~= light() } != nil,
   "\(shown()) \(light())")
 if let running = running() { kill(running.processIdentifier, SIGKILL) }
-check("a killed application gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
+check(
+  "a killed application gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
 
 // MARK: Keys
 
@@ -411,6 +465,44 @@ if waitFor(10, { displays().count == 2 }) == nil {
     guard let last = displays().last, let id = UInt32(last.id) else { return }
     let changes = #"{"changes":[{"display":\#(id),"place":{"x":\#(x),"y":\#(y)}}]}"#
     run(program, ["try", changes])
+  }
+  func isBlack(_ display: Shown) -> Bool {
+    let windows =
+      CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    let corner = display.place.split(separator: ",").compactMap { Double($0) }
+    return windows.contains { window in
+      let area = (window[kCGWindowBounds as String] as? [String: Double]) ?? [:]
+      return window[kCGWindowOwnerName as String] as? String == "glowknob"
+        && area["X"] == corner.first && area["Y"] == corner.last && area["Width"] ?? 0 >= 1000
+    }
+  }
+  func blacken() -> Bool {
+    openMenu() && press(menuItems().last { isNamed($0, "Black") })
+  }
+  if let last = displays().last {
+    check("the second display is made black", blacken())
+    check("it is", waitFor(3) { isBlack(last) } != nil)
+    check("the first one is not", !isBlack(displays()[0]))
+    check("the menu does not offer the first one", openMenu())
+    check(
+      "too",
+      menuItems().first { isNamed($0, "Black") }.map {
+        attribute($0, kAXEnabledAttribute) as? Bool == false
+      } ?? false)
+    key(53)
+    let bounds = CGDisplayBounds(UInt32(last.id) ?? 0)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+      CGEvent(
+        mouseEventSource: nil, mouseType: type,
+        mouseCursorPosition: CGPoint(x: bounds.midX, y: bounds.midY), mouseButton: .left)?
+        .post(tap: .cghidEventTap)
+      wait(0.1)
+    }
+    check("a click ends it", waitFor(3) { !isBlack(last) } != nil)
+    check("it is made black again", blacken() && waitFor(3) { isBlack(last) } != nil)
+    if let running = running() { kill(running.processIdentifier, SIGKILL) }
+    check("a killed application leaves no black", waitFor(3) { !isBlack(last) } != nil)
+    start()
   }
   check("both displays are in the menu", openMenu())
   picture("two")

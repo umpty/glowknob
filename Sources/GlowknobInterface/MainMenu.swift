@@ -31,17 +31,19 @@ package final class MainMenu: NSObject, NSMenuDelegate {
   private let lights: Lights
   private let controls: Controls
   private let arrangements: Arrangements
+  private let blackout: Blackout
   private var refreshes: [UInt32: () -> Void] = [:]
 
   package init(
     displays: any Displays, switcher: Switcher, lights: Lights, controls: Controls,
-    arrangements: Arrangements
+    arrangements: Arrangements, blackout: Blackout
   ) {
     self.displays = displays
     self.switcher = switcher
     self.lights = lights
     self.controls = controls
     self.arrangements = arrangements
+    self.blackout = blackout
     super.init()
     menu.autoenablesItems = false
     menu.delegate = self
@@ -92,6 +94,7 @@ package final class MainMenu: NSObject, NSMenuDelegate {
           "Refresh Rate", value: Words.rate(rate),
           rates.map { choice(Words.rate($0.refreshRate), $0, display) }))
     }
+    if displays.all.count > 1 { menu.addItem(blackItem(display)) }
   }
 
   private func addControls(_ display: Display) {
@@ -137,6 +140,14 @@ package final class MainMenu: NSObject, NSMenuDelegate {
       line.state = input == current ? .on : .off
       return line
     }
+  }
+
+  private func blackItem(_ display: Display) -> NSMenuItem {
+    let item = item("Black", #selector(switchBlack))
+    item.representedObject = display.id
+    item.state = blackout.black.contains(display.id) ? .on : .off
+    item.isEnabled = blackout.isPossible(on: display.id)
+    return item
   }
 
   /// The sharp sizes, and the others one step further. A display without sharp ones has a single list.
@@ -210,6 +221,10 @@ package final class MainMenu: NSObject, NSMenuDelegate {
       return
     }
     controls.set(.input, toValue: choice.input.rawValue, on: choice.display)
+  }
+
+  @objc private func switchBlack(_ sender: NSMenuItem) {
+    if let display = sender.representedObject as? UInt32 { blackout.toggle(display) }
   }
 
   @objc private func saveArrangement() { arrangements.save() }

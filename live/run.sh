@@ -37,6 +37,13 @@ osascript -e 'tell application "System Events" to tell process "UserNotification
 sleep 1
 
 status=0
+if [ -n "${SOAK:-}" ]; then
+  mkdir -p "$out/soak"
+  open /Applications/glowknob.app
+  sleep 5
+  "$RUNNER_TEMP/driver" "$out/soak" "$SOAK" | tee "$out/soak/result.txt"
+  exit "${PIPESTATUS[0]}"
+fi
 for look in light dark; do
   if [ "$look" = dark ]; then
     osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
