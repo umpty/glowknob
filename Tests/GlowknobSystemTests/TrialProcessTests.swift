@@ -7,10 +7,12 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct TrialProcessTests {
-  private static let nowhere = ModeWish(
-    display: 0xdead,
-    mode: Mode(id: 1, width: 1, height: 1, pixelWidth: 1, pixelHeight: 1, refreshRate: 60),
-    seconds: 1)
+  private static let nowhere = Wish(
+    [
+      Change(
+        display: 0xdead,
+        mode: Mode(id: 1, width: 1, height: 1, pixelWidth: 1, pixelHeight: 1, refreshRate: 60))
+    ], seconds: 1)
 
   private static var program: URL {
     Bundle(for: Marker.self).bundleURL.deletingLastPathComponent().appending(path: "glowknob")
@@ -37,7 +39,7 @@ struct TrialProcessTests {
   @Test func theCommandSaysWhatItIs() throws {
     #expect(try run(["--version"]).output.wholeMatch(of: /\d+\.\d+\.\d+\n/) != nil)
     #expect(try run(["--help"]).output.hasPrefix("usage: glowknob"))
-    for words in [["--what"], ["--version", "more"], ["try-mode", "1", "2"]] {
+    for words in [["--what"], ["--version", "more"], ["try", "{}"]] {
       let answer = try run(words)
       #expect(answer.status == 2)
       #expect(answer.output.isEmpty && !answer.errors.isEmpty)
@@ -45,7 +47,7 @@ struct TrialProcessTests {
   }
 
   @Test func aTrialOnNoDisplayIsRefused() throws {
-    let answer = try run(Self.nowhere.words)
+    let answer = try run(try Self.nowhere.words)
     #expect(answer.status == 1)
     #expect(answer.output == "refused\n")
   }
@@ -89,6 +91,15 @@ struct TrialProcessTests {
     let echo = "read word; test \"$word\" = keep && echo kept || echo back"
     #expect(try await hear(echo, answer: .keep) == [.kept, nil])
     #expect(try await hear(echo, answer: .goBack) == [.back, nil])
+  }
+
+  @Test func aFrozenProcessCanBeEnded() async throws {
+    let trials = SystemTrials(program: URL(filePath: "/bin/cat"))
+    let (ends, end) = AsyncStream.makeStream(of: Void.self)
+    let frozen = try #require(trials.start(Self.nowhere) { if $0 == nil { end.finish() } })
+    frozen.kill()
+    for await _ in ends {}
+    frozen.kill()
   }
 
   @Test func anAnswerToSomebodyWhoIsGoneIsHarmless() async throws {

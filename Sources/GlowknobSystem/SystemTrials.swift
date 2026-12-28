@@ -24,17 +24,21 @@ package final class SystemTrials: Trials {
       if answer == .keep { try? writing.write(contentsOf: Data("keep\n".utf8)) }
       try? writing.close()
     }
+
+    func kill() { if process.isRunning { Darwin.kill(process.processIdentifier, SIGKILL) } }
   }
 
-  package func start(_ wish: ModeWish, heard: @escaping @MainActor (TrialNews?) -> Void)
+  package func start(_ wish: Wish, heard: @escaping @MainActor (TrialNews?) -> Void)
     -> (any RunningTrial)?
   {
     let running = Running()
     running.process.executableURL = program
-    running.process.arguments = wish.words
     running.process.standardInput = running.words
     running.process.standardOutput = running.news
-    do { try running.process.run() } catch {
+    do {
+      running.process.arguments = try wish.words
+      try running.process.run()
+    } catch {
       Logger().error("no trial: \(error)")
       return nil
     }

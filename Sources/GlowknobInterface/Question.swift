@@ -16,8 +16,9 @@ package final class Question: NSObject {
   private let answer: (TrialAnswer) -> Void
   private var ticking: Task<Void, Never>?
 
-  package init(_ wish: ModeWish, answer: @escaping (TrialAnswer) -> Void) {
-    display = wish.display
+  package init(_ wish: Wish, on display: UInt32, answer: @escaping (TrialAnswer) -> Void) {
+    self.display = display
+    let seconds = wish.seconds ?? 0
     self.answer = answer
     let panel = Panel(
       contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered,
@@ -29,7 +30,7 @@ package final class Question: NSObject {
     question.font = .systemFont(ofSize: Theme.Text.body, weight: .semibold)
     time.font = .monospacedDigitSystemFont(ofSize: Theme.Text.body, weight: .regular)
     time.textColor = .secondaryLabelColor
-    time.stringValue = Words.countdown(wish.seconds)
+    time.stringValue = Words.countdown(seconds)
     let back = button("Go Back", #selector(goBack), "\r")
     let keep = button("Keep", #selector(keepIt), "k")
     keep.keyEquivalentModifierMask = .command
@@ -41,7 +42,7 @@ package final class Question: NSObject {
     window.level = .modalPanel
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     window.initialFirstResponder = back
-    count(from: wish.seconds)
+    count(from: seconds)
   }
 
   private func layOut(_ question: NSView, _ buttons: [NSButton]) {

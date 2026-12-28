@@ -23,6 +23,7 @@ The main actor owns all state. Nothing polls: macOS tells when a display comes, 
 |---|---|---|
 | The share of the light of each display | The defaults of `io.github.umpty.glowknob`, `light` | A number for each display, by the key that macOS gives it. One that makes no sense is left out |
 | Shortcuts and the keys of the keyboard | The same, `shortcut.` with a name, and `usesKeyboardKeys` | One key for each. One that cannot be read falls back alone |
+| Arrangements | The same, `arrangements` and `putsBack` | JSON, one for each set of displays, the last 50 |
 
 ## Flows
 
@@ -34,6 +35,7 @@ The main actor owns all state. Nothing polls: macOS tells when a display comes, 
 | The application crashes, is killed or quits | The end of the pipe |
 | The application hangs | The clock of the process |
 | The process crashes or is killed | macOS, because the change was only for that process |
+| The process hangs | The application, which ends it 20 seconds after the time for the answer |
 | Both are killed | macOS |
 
 **Back.** The process puts every display as it was in one change, and reads it back too. When that fails, the menu says that macOS chose something else.

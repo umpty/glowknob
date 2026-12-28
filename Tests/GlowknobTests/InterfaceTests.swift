@@ -38,7 +38,7 @@ struct InterfaceTests {
     #expect(
       stage.menu.items.filter { !$0.isHidden }.map(\.title) == [
         "Left", "Brightness", "Resolution", "Refresh Rate", "Right", "Brightness", "Resolution",
-        "Refresh Rate", "", "Settings…",
+        "Refresh Rate", "", "Arrangement", "", "Settings…",
         "Quit glowknob",
       ])
     #expect(try stage.item("Resolution").badge?.stringValue == "2560 × 1440")
@@ -109,8 +109,8 @@ struct InterfaceTests {
     let stage = Stage([display(1, "Left"), display(9, "Right")])
     let right = try #require(stage.menu.items.last { $0.title == "Resolution" }?.submenu)
     try stage.click(try #require(right.items.first))
-    #expect(stage.trials.wishes.first?.display == 9)
-    #expect(stage.trials.wishes.first?.mode == Desk.sharp)
+    #expect(stage.trials.wishes.first?.changes.first?.display == 9)
+    #expect(stage.trials.wishes.first?.changes.first?.mode == Desk.sharp)
     #expect(stage.shown.isEmpty)
     try stage.hear(.on)
     #expect(stage.shown.map(\.display) == [9])
@@ -163,7 +163,7 @@ struct InterfaceTests {
   @Test func saysWhatWentWrong() throws {
     let stage = Stage()
     for (news, text) in [
-      (TrialNews.refused, "Refused by macOS"), (.stuck, "macOS chose another resolution"),
+      (TrialNews.refused, "Refused by macOS"), (.stuck, "macOS chose something else"),
     ] {
       try stage.click(stage.item("Refresh Rate", "144 Hz"))
       try stage.hear(news)
@@ -178,6 +178,19 @@ struct InterfaceTests {
     try stage.click(stage.item("Refresh Rate", "144 Hz"))
     #expect(stage.application.switcher.problem?.reason == .died)
     #expect(stage.application.switcher.state == .idle)
+  }
+
+  /// A frozen process would keep its change for ever.
+  @Test func aFrozenProcessIsEnded() throws {
+    let stage = Stage()
+    _ = try ask(stage)
+    #expect(stage.trials.running.first?.isKilled == false)
+    stage.later.pass()
+    #expect(stage.trials.running.first?.isKilled == true)
+    try stage.hear(nil)
+    #expect(stage.application.question == nil)
+    _ = try ask(stage)
+    #expect(stage.trials.running.last?.isKilled == false)
   }
 
   @Test func newsOfAnEarlierTrialIsNotHeard() throws {

@@ -27,6 +27,10 @@ The darkness of each display is remembered. It is gone as soon as glowknob ends,
 
 Without the keys of the keyboard it needs no permission. It opens no network connection.
 
+### Several displays
+
+**Arrangement** saves how the displays lie and which sizes they have, one for each set of displays, and puts it back. With **Put Back When Connected** that happens by itself three seconds after the same displays are together again. When a size changes with it, glowknob asks as always. Displays that mirror each other are left as they are.
+
 ### Keys
 
 Settings has a shortcut for **Brighter**, **Darker**, **Louder** and **Quieter**. The first two are for the display with the pointer, the others for the display that the sound goes to.

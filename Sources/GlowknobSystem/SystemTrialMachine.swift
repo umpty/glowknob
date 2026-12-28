@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 package import GlowknobCore
 
-/// The side of the process that shows the mode. It is the only code that changes one.
+/// The side of the process that shows a change. It is the only code that changes a mode or a place.
 package struct SystemTrialMachine: TrialMachine {
   private static let patience = Duration.seconds(5)
   private static let interval: useconds_t = 50_000
@@ -17,33 +17,58 @@ package struct SystemTrialMachine: TrialMachine {
     DisplayModes.all(of: display).map(DisplayModes.mode)
   }
 
-  package func current(of display: UInt32) -> Mode? { DisplayModes.current(of: display) }
+  package func current() -> [Change] {
+    DisplayModes.connected.compactMap { display in
+      DisplayModes.current(of: display).map {
+        Change(display: display, mode: $0, place: DisplayModes.place(of: display))
+      }
+    }
+  }
 
-  package func set(_ mode: Mode, on display: UInt32, lasting: Bool) -> Bool {
-    let modes = DisplayModes.all(of: display)
-    guard let wanted = modes.first(where: { DisplayModes.mode($0).id == mode.id }) else {
-      return false
+  package func set(_ changes: [Change], lasting: Bool) -> Bool {
+    var transaction: CGDisplayConfigRef?
+    // SAFETY: it is made by the first call and freed by the last one, or by the one that cancels it.
+    guard unsafe CGBeginDisplayConfiguration(&transaction) == .success,
+      let transaction = unsafe transaction
+    else { return false }
+    for change in changes {
+      guard unsafe add(change, to: transaction) else {
+        unsafe CGCancelDisplayConfiguration(transaction)
+        return false
+      }
     }
-    var change: CGDisplayConfigRef?
-    // SAFETY: the change is made by the first call and freed by the last one, or by the one that cancels it.
-    guard unsafe CGBeginDisplayConfiguration(&change) == .success, let change = unsafe change else {
-      return false
-    }
-    guard unsafe CGConfigureDisplayWithDisplayMode(change, display, wanted, nil) == .success else {
-      unsafe CGCancelDisplayConfiguration(change)
-      return false
-    }
-    return unsafe CGCompleteDisplayConfiguration(change, lasting ? .permanently : .forAppOnly)
+    return unsafe CGCompleteDisplayConfiguration(transaction, lasting ? .permanently : .forAppOnly)
       == .success
   }
 
-  package func shows(_ mode: Mode, on display: UInt32) -> Bool {
+  @unsafe private func add(_ change: Change, to transaction: CGDisplayConfigRef) -> Bool {
+    let display = change.display
+    if let place = change.place {
+      guard
+        unsafe CGConfigureDisplayOrigin(transaction, display, Int32(place.x), Int32(place.y))
+          == .success
+      else { return false }
+    }
+    guard let mode = change.mode else { return true }
+    let modes = DisplayModes.all(of: display)
+    guard let wanted = modes.first(where: { $0.ioDisplayModeID == mode.id }) else { return false }
+    return unsafe CGConfigureDisplayWithDisplayMode(transaction, display, wanted, nil) == .success
+  }
+
+  package func shows(_ changes: [Change]) -> Bool {
     let end = ContinuousClock.now + Self.patience
     while ContinuousClock.now < end {
-      if current(of: display)?.looksLike(mode) == true { return true }
+      let now = current()
+      if changes.allSatisfy({ change in now.contains { Self.isLike(change, $0) } }) { return true }
       usleep(Self.interval)
     }
     return false
+  }
+
+  private static func isLike(_ change: Change, _ now: Change) -> Bool {
+    guard change.display == now.display else { return false }
+    if let mode = change.mode, now.mode?.looksLike(mode) != true { return false }
+    return change.place.map { $0 == now.place } ?? true
   }
 
   package func answer(within seconds: Int) -> TrialAnswer {

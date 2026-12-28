@@ -6,12 +6,20 @@ package struct Display: Sendable, Equatable, Identifiable {
   package let key: String
   package let name: String
   package let list: ModeList
+  package let place: Place
+  /// It shows the picture of another display.
+  package let isMirror: Bool
 
-  package init(id: UInt32, key: String, name: String, list: ModeList) {
+  package init(
+    id: UInt32, key: String, name: String, list: ModeList, place: Place = Place(x: 0, y: 0),
+    isMirror: Bool = false
+  ) {
     self.id = id
     self.key = key
     self.name = name.shown
     self.list = list
+    self.place = place
+    self.isMirror = isMirror
   }
 
   /// Displays of the same name get a number, in their order.
@@ -20,7 +28,8 @@ package struct Display: Sendable, Equatable, Identifiable {
       guard displays.filter({ $0.name == display.name }).count > 1 else { return display }
       let number = displays[...place].count { $0.name == display.name }
       return Display(
-        id: display.id, key: display.key, name: "\(display.name) \(number)", list: display.list)
+        id: display.id, key: display.key, name: "\(display.name) \(number)", list: display.list,
+        place: display.place, isMirror: display.isMirror)
     }
   }
 }

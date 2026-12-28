@@ -18,7 +18,7 @@ package struct Size: Sendable, Hashable, Comparable {
 }
 
 /// One way in which macOS can drive a display.
-package struct Mode: Sendable, Hashable {
+package struct Mode: Sendable, Hashable, Codable {
   package let id: Int32
   package let width: Int
   package let height: Int
