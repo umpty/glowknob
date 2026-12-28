@@ -62,6 +62,8 @@ In this order, each a slice that works by itself:
 3. Light, contrast, volume and input over the cable.
 4. Shortcuts, and the brightness and volume keys of the keyboard.
 5. Remembering the arrangement for each set of displays.
+6. Making a display black while another one is used.
+7. A way back from every dark display that needs no sight, see [architecture.md](architecture.md#threats).
 
 ## Non goals
 
@@ -91,6 +93,6 @@ In [architecture.md](architecture.md#threats).
 
 ## Done
 
-- The live tests pass on macOS 15, 26 and 27 with the packaged application.
+- The live tests pass on macOS 15 and 27 with the packaged application. There is no virtual Mac with macOS 26 yet, so that system is left to the workers of GitHub.
 - Every way back from a mode was tried with a process that is killed, one that hangs, and both.
 - On a real display: the list in [CONTRIBUTING.md](../CONTRIBUTING.md#on-a-real-display) was gone through.

@@ -14,9 +14,13 @@ struct SafetyTests {
     stage.application.lights.level(of: stage.displays.all[0])
   }
 
-  private func next(after stage: Stage) -> Stage {
+  /// The next start. The process before it is gone unless it is said to be there.
+  private func next(after stage: Stage, alive: Bool = false, boot: Int = 7) -> Stage {
     let next = Stage()
     next.storage.values = stage.storage.values
+    next.process = stage.process + 1
+    next.boot = boot
+    if alive { next.alive = [stage.process] }
     return next
   }
 
@@ -115,5 +119,50 @@ struct SafetyTests {
     let wire = FakeWire([.brightness: 10], fault: .silent)
     await reset(stage, wire)
     #expect(wire.changes == 0)
+  }
+
+  /// A new version takes over from the old one, which ends a moment later.
+  @Test func aCopyThatStillRunsIsNoCrash() {
+    let first = Stage()
+    dim(first)
+    let second = next(after: first, alive: true)
+    #expect(level(second) == 0)
+  }
+
+  @Test func theOldCopyEndingLeavesTheMarkOfTheNewOne() {
+    let first = Stage()
+    dim(first)
+    let second = next(after: first, alive: true)
+    _ = second.application
+    #expect(second.storage.values["running"] as? String == "7.101")
+    first.storage.values = second.storage.values
+    first.application.end()
+    #expect(first.storage.values["running"] as? String == "7.101")
+  }
+
+  /// A process number can come again after the Mac was off.
+  @Test func anotherStartOfTheMacMeansACut() {
+    let first = Stage()
+    dim(first)
+    let second = next(after: first, alive: true, boot: 8)
+    #expect(level(second) == 1)
+  }
+
+  @Test func theDarknessDoesNotComeBackWhileSomebodyElseUsesTheDisplays() {
+    let stage = Stage()
+    stage.application.start()
+    stage.application.lights.set(0, on: stage.displays.all[0])
+    #expect(stage.surface.top(of: 1) == 0.15)
+    stage.application.suspend()
+    stage.displays.changed()
+    stage.later.pass()
+    stage.later.pass()
+    stage.later.pass()
+    #expect(stage.surface.top(of: 1) == 1)
+    stage.application.lights.set(0, on: stage.displays.all[0])
+    stage.later.pass()
+    #expect(stage.surface.top(of: 1) == 1)
+    stage.application.resume()
+    #expect(stage.surface.top(of: 1) == 0.15)
   }
 }

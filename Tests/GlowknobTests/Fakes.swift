@@ -362,6 +362,9 @@ final class Stage {
   let storage = FakeStorage()
   let later = FakeLater()
   var safeStart = false
+  var boot = 7
+  var process: Int32 = 100
+  var alive: Set<Int32> = []
   var shown: [(window: NSWindow, display: UInt32?)] = []
   var indicated: [Indicator] = []
   private(set) lazy var application = {
@@ -371,6 +374,9 @@ final class Stage {
       character: { _ in "n" })
     host.later = later
     host.safeStart = safeStart
+    host.boot = boot
+    host.process = process
+    host.isRunning = { [alive] in alive.contains($0) }
     host.present = { [weak self] in self?.shown.append(($0, $1)) }
     host.indicate = { [weak self] in self?.indicated.append($0) }
     return Application(host)

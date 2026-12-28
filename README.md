@@ -29,7 +29,7 @@ Without the keys of the keyboard it needs no permission. It opens no network con
 
 ### When a display is too dark
 
-The slider never goes below 15 percent of the light, never sends a display less than 10 percent of its light or 30 percent of its contrast, and takes nothing from a display that says a value outside its own range. Everything that glowknob made dark goes back when it quits, is quit by a signal (end, hangup, interrupt), is killed, or when the user of the Mac changes. It is made again when that user comes back.
+The slider never goes below 15 percent of the light, never sends a display that takes commands over its cable less than 10 percent of its light or 30 percent of its contrast, and takes nothing from one that says a value outside its own range. Everything that glowknob made dark goes back when it quits, is quit by a signal (end, hangup, interrupt), is killed, or when the user of the Mac changes, and it stays back until that user comes back.
 
 Without seeing the screen:
 

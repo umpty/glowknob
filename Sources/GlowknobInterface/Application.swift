@@ -20,10 +20,15 @@ package final class Application {
   package init(_ host: Host) {
     self.host = host
     // An end that was not meant may have left a display dark that nobody can see, so the darkness is not taken again.
-    if host.safeStart || host.defaults.object(forKey: Reset.runningKey) as? Bool == true {
+    let mark = host.defaults.object(forKey: Reset.runningKey)
+    if host.safeStart
+      || Reset.wasCut(
+        mark, boot: host.boot, process: host.process, isRunning: host.isRunning)
+    {
       host.defaults.set(nil, forKey: Lights.storageKey)
     }
-    host.defaults.set(true, forKey: Reset.runningKey)
+    host.defaults.set(
+      Reset.marker(boot: host.boot, process: host.process), forKey: Reset.runningKey)
     switcher = Switcher(trials: host.trials, later: host.later)
     arrangements = Arrangements(
       displays: host.displays, switcher: switcher, storage: host.defaults, later: host.later)
@@ -58,7 +63,10 @@ package final class Application {
 
   package func end() {
     suspend()
-    host.defaults.set(nil, forKey: Reset.runningKey)
+    let mine = Reset.marker(boot: host.boot, process: host.process)
+    if host.defaults.object(forKey: Reset.runningKey) as? String == mine {
+      host.defaults.set(nil, forKey: Reset.runningKey)
+    }
   }
 
   /// Everything that was made dark or black goes back, for a person who leaves the session while this goes on.
@@ -67,7 +75,7 @@ package final class Application {
     lights.end()
   }
 
-  package func resume() { lights.settle() }
+  package func resume() { lights.resume() }
 
   private func follow() {
     guard case .asking(let wish) = switcher.state else {

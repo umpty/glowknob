@@ -43,6 +43,7 @@ package final class Lights {
   private var shares: [String: Double]
   private static let settleAgain = [Duration.seconds(1), .seconds(3), .seconds(8)]
   private var settling = 0
+  private var isSuspended = false
   private var isWaiting = false
   private var changed: Set<String> = []
   private var lights: [UInt32: Double] = [:]
@@ -96,6 +97,7 @@ package final class Lights {
   /// Sets everything again, after a display came, went, changed or woke up. macOS puts the profile of a display back a
   /// moment later, so it is done again.
   package func settle() {
+    guard !isSuspended else { return }
     settleOnce()
     settling += 1
     for delay in Self.settleAgain {
@@ -105,21 +107,34 @@ package final class Lights {
     }
   }
 
+  /// Somebody else uses the displays again, and the darkness comes back.
+  package func resume() {
+    isSuspended = false
+    settle()
+  }
+
   private func settleOnce() {
+    guard !isSuspended else { return }
     let all = displays.all
     shade.forget(allBut: Set(all.map(\.id)))
     controls.forget(allBut: Set(all.map(\.id)))
     for display in all { apply(display) }
   }
 
-  package func end() { shade.clearAll() }
+  /// Gives the displays back, and keeps them until `resume`.
+  package func end() {
+    isSuspended = true
+    shade.clearAll()
+  }
 
   private func flush() {
     guard !changed.isEmpty else {
       isWaiting = false
       return
     }
-    for display in displays.all where changed.contains(display.key) { apply(display) }
+    if !isSuspended {
+      for display in displays.all where changed.contains(display.key) { apply(display) }
+    }
     for (display, light) in lights { controls.set(.brightness, to: light, on: display) }
     changed = []
     lights = [:]

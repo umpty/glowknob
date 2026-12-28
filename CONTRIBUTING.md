@@ -30,6 +30,14 @@ mkdir -p /tmp/views && GLOWKNOB_PICTURES=/tmp/views swift test
 
 `live/run.sh` installs the disk image, uses it and changes the display, so it only runs on a worker of GitHub, in `live.yml`. Its pictures are an artifact of the run.
 
+The same script runs in the virtual Mac of the umpty night tools, on macOS 27 and 15, which has a display that can be changed and none that speaks DDC/CI:
+
+```sh
+macvm run --env GITHUB_ACTIONS=true --env RUNNER_TEMP=/tmp --out /tmp/live=/tmp/out . -- sh -c 'make bundle && live/run.sh dist/*.dmg /tmp/live'
+```
+
+Every way back from a dark or black display has a check there: ending by signal, by a kill, `--reset`, and a mode that nobody answers. What it cannot show is on the list below.
+
 ## On a real display
 
 Not tried yet, because a worker has one display that does not exist:

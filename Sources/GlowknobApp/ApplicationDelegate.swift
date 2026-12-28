@@ -3,20 +3,36 @@ import GlowknobCore
 import GlowknobInterface
 import GlowknobSystem
 
+private func startOfTheMac() -> Int {
+  var time = timeval()
+  var size = MemoryLayout<timeval>.size
+  // SAFETY: the call writes one `timeval`, and `size` says how much room there is.
+  guard unsafe sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return 0 }
+  return time.tv_sec
+}
+
+@MainActor
+private func makeHost() -> GlowknobInterface.Host {
+  var host = GlowknobInterface.Host(
+    displays: SystemDisplays(),
+    trials: SystemTrials(program: Bundle.main.executableURL ?? Bundle.main.bundleURL),
+    surface: SystemSurface(), wires: SystemWires(), light: SystemOwnLight(),
+    around: SystemSurroundings(), hotKeys: CarbonHotKeys(), keyboard: SystemKeyboardKeys(),
+    login: SystemLoginItem(), defaults: UserDefaults.standard,
+    character: { KeyboardMap.current.character(for: $0) }, safeStart: holdsShift())
+  host.boot = startOfTheMac()
+  host.process = getpid()
+  host.isRunning = { kill($0, 0) == 0 }
+  return host
+}
+
 private func holdsShift() -> Bool {
   CGEventSource.flagsState(.combinedSessionState).contains(.maskShift)
 }
 
 @MainActor
 final class ApplicationDelegate: NSObject, NSApplicationDelegate {
-  private let application = Application(
-    Host(
-      displays: SystemDisplays(),
-      trials: SystemTrials(program: Bundle.main.executableURL ?? Bundle.main.bundleURL),
-      surface: SystemSurface(), wires: SystemWires(), light: SystemOwnLight(),
-      around: SystemSurroundings(), hotKeys: CarbonHotKeys(), keyboard: SystemKeyboardKeys(),
-      login: SystemLoginItem(), defaults: UserDefaults.standard,
-      character: { KeyboardMap.current.character(for: $0) }, safeStart: holdsShift()))
+  private let application = Application(makeHost())
   private var statusItem: NSStatusItem?
   private var waking: Task<Void, Never>?
   private var sessions: [Task<Void, Never>] = []

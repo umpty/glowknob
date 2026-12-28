@@ -3,6 +3,21 @@
 @MainActor
 package enum Reset {
   package static let runningKey = "running"
+
+  /// Who is running now: this start of the Mac, and this process.
+  package static func marker(boot: Int, process: Int32) -> String { "\(boot).\(process)" }
+
+  /// Whether the copy that left this mark is gone without having ended, as after a kill or a power cut. Another copy
+  /// that still runs, as when a new version takes over, is no such end.
+  package static func wasCut(
+    _ mark: Any?, boot: Int, process: Int32, isRunning: (Int32) -> Bool
+  ) -> Bool {
+    guard let mark = mark as? String else { return false }
+    let parts = mark.split(separator: ".")
+    guard parts.count == 2, Int(parts[0]) == boot, let other = Int32(parts[1]), other != process
+    else { return true }
+    return !isRunning(other)
+  }
   /// At least this share of the range of a display is left after it.
   package static let least = 0.5
 

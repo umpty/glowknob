@@ -248,7 +248,9 @@ func trial(_ title: String, _ answer: () -> Void) -> String? {
     check("\(title): a size is chosen", false)
     return nil
   }
-  check("\(title): it asks about \(label)", waitFor(10) { button("Keep") != nil } != nil)
+  check(
+    "\(title): it asks about \(label)", waitFor(10) { button("Keep") != nil } != nil,
+    "\(windows().map(name)) \(helpers().split(separator: "\n").count) helpers, now \(shown())")
   check("\(title): the display changed", shown() != before, shown())
   answer()
   return label
