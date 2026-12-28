@@ -36,11 +36,7 @@ package final class SystemWires: Wires {
   }
 
   private static var externalDisplays: Int {
-    var list = [CGDirectDisplayID](repeating: 0, count: 32)
-    var count: UInt32 = 0
-    // SAFETY: the list has room for as many numbers as the call is told.
-    guard unsafe CGGetOnlineDisplayList(32, &list, &count) == .success else { return 0 }
-    return list.prefix(Int(count)).count { CGDisplayIsBuiltin($0) == 0 }
+    DisplayModes.connected.count { CGDisplayIsBuiltin($0) == 0 }
   }
 
   private static func services() -> [(entry: io_service_t, end: CableEnd)] {

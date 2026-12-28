@@ -54,10 +54,10 @@ struct ModeTests {
     #expect(Words.rate(59.940_06) == "59.94 Hz")
     #expect(Words.rate(120) == "120 Hz")
     #expect(Words.size(Desk.plain.size) == "2560 × 1440")
-    let silent = ModeWish(display: 1, mode: mode(9, 800, 600, at: 0), seconds: 15)
+    let silent = Wish([Change(display: 1, mode: mode(9, 800, 600, at: 0))], seconds: 15)
     #expect(Words.question(silent) == "Keep 800 × 600?")
     #expect(
-      Words.question(ModeWish(display: 1, mode: Desk.fast, seconds: 15))
+      Words.question(Wish([Change(display: 1, mode: Desk.fast)], seconds: 15))
         == "Keep 2560 × 1440 at 144 Hz?")
   }
 }

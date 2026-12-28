@@ -48,6 +48,7 @@ Not tried yet, because a worker has one display that does not exist:
 12. With two displays of the same model, move the slider of each. The right one changes.
 13. On a MacBook, move the slider of its own display. System Settings shows the same.
 14. Turn on Brightness and volume keys and allow it. With the sound on a display, the volume keys change that of the display. The brightness keys change the display with the pointer.
+15. With two displays, save the arrangement, turn on Put Back When Connected, pull one cable out, move the other display in System Settings, and connect the cable again. The arrangement is back.
 
 ## Deviations
 

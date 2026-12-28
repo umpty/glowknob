@@ -9,6 +9,7 @@ package final class Application {
   package let lights: Lights
   package let controls: Controls
   package let settings: SettingsModel
+  package let arrangements: Arrangements
   package let keys: GlobalKeys
   package private(set) var question: Question?
   private let host: Host
@@ -17,13 +18,16 @@ package final class Application {
 
   package init(_ host: Host) {
     self.host = host
-    switcher = Switcher(trials: host.trials)
+    switcher = Switcher(trials: host.trials, later: host.later)
+    arrangements = Arrangements(
+      displays: host.displays, switcher: switcher, storage: host.defaults, later: host.later)
     controls = Controls(wires: host.wires, light: host.light)
     lights = Lights(
       shade: Shade(surface: host.surface), controls: controls, displays: host.displays,
       storage: host.defaults, later: host.later)
     menu = MainMenu(
-      displays: host.displays, switcher: switcher, lights: lights, controls: controls)
+      displays: host.displays, switcher: switcher, lights: lights, controls: controls,
+      arrangements: arrangements)
     let store = PreferencesStore(defaults: host.defaults)
     keys = GlobalKeys(hotKeys: host.hotKeys, keyboard: host.keyboard, store: store)
     settings = SettingsModel(
@@ -32,6 +36,7 @@ package final class Application {
     host.displays.changed = { [weak self] in
       self?.placeQuestion()
       self?.lights.settle()
+      self?.arrangements.settle()
     }
     keys.pressed = { [weak self] in self?.act($0, isMacKey: $1) }
     menu.showSettings = { [weak self] in self?.showSettings() }
@@ -51,7 +56,7 @@ package final class Application {
       question = nil
       return
     }
-    question = Question(wish) { [weak self] in self?.switcher.answer($0) }
+    question = Question(wish, on: switcher.display) { [weak self] in self?.switcher.answer($0) }
     placeQuestion()
   }
 

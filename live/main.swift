@@ -45,19 +45,29 @@ func picture(_ name: String) {
   run("/usr/sbin/screencapture", ["-x", out.appending(path: "\(name).png").path])
 }
 
-// MARK: The display
+// MARK: The displays
 
-let display = CGMainDisplayID()
-
-/// Asked in a process of its own, because a program without a run loop may be told the old mode.
-func shown() -> String {
-  run(out.deletingLastPathComponent().appending(path: "mode").path, [])
+struct Shown: Equatable {
+  let id: String
+  let mode: String
+  let place: String
+  /// The light at the top of the curves, in percent.
+  let light: Int
 }
 
-func modes() -> [CGDisplayMode] {
-  let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
-  return CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode] ?? []
+/// Asked in a process of its own, because a program without a run loop is told what was there before.
+func displays() -> [Shown] {
+  run(out.deletingLastPathComponent().appending(path: "mode").path, []).split(separator: "\n")
+    .compactMap { line in
+      let words = line.split(separator: " ").map(String.init)
+      guard words.count == 4, let light = Int(words[3]) else { return nil }
+      return Shown(id: words[0], mode: words[1], place: words[2], light: light)
+    }
 }
+
+func main() -> Shown? { displays().first }
+func shown() -> String { main()?.mode ?? "" }
+func light() -> Int { main()?.light ?? -1 }
 
 // MARK: The menu
 
@@ -160,7 +170,60 @@ func start() {
   wait(1)
 }
 
-func helpers() -> String { run("/usr/bin/pgrep", ["-f", "glowknob try-mode"]) }
+func helpers() -> String { run("/usr/bin/pgrep", ["-f", "glowknob try"]) }
+
+// MARK: A long time
+
+func measure() -> (megabytes: Double, seconds: Double) {
+  guard let process = running()?.processIdentifier else { return (0, 0) }
+  var usage = rusage_info_v4()
+  withUnsafeMutablePointer(to: &usage) { pointer in
+    _ = pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+      proc_pid_rusage(process, RUSAGE_INFO_V4, $0)
+    }
+  }
+  var base = mach_timebase_info()
+  mach_timebase_info(&base)
+  let ticks = Double(usage.ri_user_time + usage.ri_system_time)
+  return (
+    Double(usage.ri_phys_footprint) / 1_048_576,
+    ticks * Double(base.numer) / Double(base.denom) / 1e9
+  )
+}
+
+if out.lastPathComponent == "soak" {
+  let length = Double(CommandLine.arguments[2]) ?? 0
+  let start = Date()
+  let begin = measure()
+  var warm = begin
+  var turn = 0
+  while Date().timeIntervalSince(start) < length {
+    turn += 1
+    slide(to: Double.random(in: 0...1))
+    key(53)
+    if turn % 10 == 0 {
+      if openMenu() { _ = press(menuItems().first { isNamed($0, "Settings…") }) }
+      wait(0.5)
+    }
+    if turn % 25 == 0 {
+      _ = chooseAnother()
+      if waitFor(10, { button("Go Back") != nil }) != nil { _ = press(button("Go Back")) }
+      wait(2)
+    }
+    if turn % 20 == 0 {
+      let now = measure()
+      let seconds = Date().timeIntervalSince(start)
+      if seconds < length / 5 { warm = now }
+      print("\(Int(seconds)) s: \(now.megabytes) MB, \(now.seconds) s of the processor")
+    }
+  }
+  let end = measure()
+  let share = (end.seconds - begin.seconds) / length * 100
+  check(
+    "memory stays flat", end.megabytes - warm.megabytes < 8 && end.megabytes > 0,
+    "\(warm.megabytes) MB, \(end.megabytes) MB, \(share)% of a core, \(turn) turns")
+  exit(failures == 0 ? 0 : 1)
+}
 
 // MARK: The tests
 
@@ -216,7 +279,7 @@ check(
 check("and leaves no process", waitFor(5) { helpers().isEmpty } != nil, helpers())
 start()
 
-_ = trial("a killed process") { run("/usr/bin/pkill", ["-9", "-f", "glowknob try-mode"]) }
+_ = trial("a killed process") { run("/usr/bin/pkill", ["-9", "-f", "glowknob try"]) }
 check("a killed process puts it back", waitFor(10) { shown() == before } != nil, shown())
 check("the menu says so", openMenu())
 check(
@@ -247,24 +310,220 @@ if trial("keep", { check("Keep is pressed", press(button("Keep"))) }) != nil {
   check("also after the end of the application", shown() == kept, shown())
   start()
 }
-let old = modes().first { "\(DisplayText.text($0))" == before }
-if let old {
-  let wish = [
-    "try-mode", "\(display)", "\(old.ioDisplayModeID)", "\(old.width)", "\(old.height)",
-    "\(old.pixelWidth)", "\(old.pixelHeight)", "\(old.refreshRate)", "5",
-  ]
-  let process = Process()
-  let words = Pipe()
-  process.executableURL = URL(filePath: program)
-  process.arguments = wish
-  process.standardInput = words
-  try process.run()
-  try words.fileHandleForWriting.write(contentsOf: Data("keep\n".utf8))
-  process.waitUntilExit()
-  check("the first mode is back", shown() == before, shown())
+
+/// Chooses the size that was there at the start, and keeps it.
+func restore() {
+  let parts = before.split(whereSeparator: { "x/@".contains($0) }).compactMap { Int($0) }
+  guard openMenu(), parts.count == 4 else { return }
+  let label = "\(parts[0]) × \(parts[1])"
+  let same = choices().filter { isNamed($0, label) }
+  // The sharp one is the first of two with the same name.
+  guard press(parts[2] > parts[0] ? same.first : same.last) else { return }
+  _ = waitFor(10) { button("Keep") != nil }
+  _ = press(button("Keep"))
+  _ = waitFor(10) { shown() == before }
+}
+restore()
+check("the first size is chosen again", shown() == before, shown())
+
+// MARK: Light
+
+func quit() {
+  running()?.terminate()
+  _ = waitFor(10) { running() == nil }
 }
 
-for words in [["--version"], ["--help"], ["--what"], ["try-mode", "1"]] {
+/// Starts the application again with these preferences.
+func restart(_ preferences: [String: Data] = [:], switches: [String] = []) {
+  if let running = running() { kill(running.processIdentifier, SIGKILL) }
+  _ = waitFor(10) { running() == nil }
+  run("/usr/bin/defaults", ["delete", identifier])
+  for (key, value) in preferences {
+    let digits = value.map { String(format: "%02x", $0) }.joined()
+    run("/usr/bin/defaults", ["write", identifier, key, "-data", digits])
+  }
+  for key in switches { run("/usr/bin/defaults", ["write", identifier, key, "-bool", "YES"]) }
+  start()
+}
+
+func slider() -> AXUIElement? {
+  var rest = menuItems()
+  while !rest.isEmpty {
+    let element = rest.removeFirst()
+    if attribute(element, kAXRoleAttribute) as? String == kAXSliderRole { return element }
+    rest += children(element)
+  }
+  return nil
+}
+
+/// Presses on the slider with the mouse, this far along it.
+func slide(to share: Double) {
+  guard openMenu(), let slider = slider(), let value = attribute(slider, "AXFrame") else {
+    return check("there is a slider", false, "\(menuItems().map(name))")
+  }
+  var area = CGRect.zero
+  AXValueGetValue(unsafeDowncast(value, to: AXValue.self), .cgRect, &area)
+  let point = CGPoint(x: area.minX + 2 + (area.width - 4) * share, y: area.midY)
+  for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+    CGEvent(
+      mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+    wait(0.1)
+  }
+  wait(0.5)
+}
+
+restart()
+check("the light is untouched at the start", light() == 100, "\(light())")
+slide(to: 0)
+picture("dark")
+check("the lowest place can still be seen", 14...16 ~= light(), "\(light())")
+key(53)
+quit()
+check("quitting gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
+start()
+check("it is as dark as it was after a new start", 14...16 ~= light(), "\(light())")
+_ = trial("a change of size") {
+  check(
+    "the new size is as dark", waitFor(5) { 14...16 ~= light() } != nil, "\(light())")
+  key(53)
+}
+check(
+  "and the old one again", waitFor(10) { shown() == before && 14...16 ~= light() } != nil,
+  "\(shown()) \(light())")
+if let running = running() { kill(running.processIdentifier, SIGKILL) }
+check(
+  "a killed application gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
+
+// MARK: Keys
+
+let keyboard = run("/usr/bin/hidutil", ["property", "--get", "UserKeyMapping"])
+let down = Data(#"{"keyCode":125,"modifiers":3}"#.utf8)
+restart(["shortcut.darker": down], switches: ["usesKeyboardKeys"])
+
+func press(_ code: CGKeyCode, _ flags: CGEventFlags) {
+  for isDown in [true, false] {
+    let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
+    event?.flags = flags
+    event?.post(tap: .cghidEventTap)
+    wait(0.05)
+  }
+}
+
+press(125, [.maskControl, .maskAlternate])
+check("a shortcut makes it darker", waitFor(3) { light() < 100 } != nil, "\(light())")
+picture("indicator")
+
+/// The key as the keyboard sends it.
+func pressMedia(_ key: Int) {
+  for state in [0xa, 0xb] {
+    NSEvent.otherEvent(
+      with: .systemDefined, location: .zero, modifierFlags: .init(rawValue: UInt(state << 8)),
+      timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: key << 16 | state << 8,
+      data2: -1)?.cgEvent?.post(tap: .cghidEventTap)
+    wait(0.05)
+  }
+}
+
+let above = light()
+pressMedia(3)
+check("the brightness key does too", waitFor(3) { light() < above } != nil, "\(above) \(light())")
+let below = light()
+pressMedia(2)
+check("and the other one the opposite", waitFor(3) { light() > below } != nil, "\(light())")
+check(
+  "the keyboard is as it was",
+  run("/usr/bin/hidutil", ["property", "--get", "UserKeyMapping"]) == keyboard, keyboard)
+check("the settings open", openMenu() && press(menuItems().first { isNamed($0, "Settings…") }))
+wait(1)
+picture("settings")
+
+// MARK: Two displays
+
+restart()
+let second = Process()
+let number = Pipe()
+second.executableURL = out.deletingLastPathComponent().appending(path: "second")
+second.standardOutput = number
+try? second.run()
+if waitFor(10, { displays().count == 2 }) == nil {
+  print("     there is no second display here, so nothing about two was tried")
+} else {
+  wait(3)
+  func places() -> [String] { displays().map(\.place) }
+  func choose(_ label: String) -> Bool {
+    guard openMenu(),
+      let menu = menuItems().first(where: { isNamed($0, "Arrangement") }).flatMap({
+        children($0).first
+      })
+    else { return false }
+    let isDone = press(children(menu).first { isNamed($0, label) })
+    wait(1)
+    return isDone
+  }
+  func move(_ x: Int, _ y: Int) {
+    guard let last = displays().last, let id = UInt32(last.id) else { return }
+    let changes = #"{"changes":[{"display":\#(id),"place":{"x":\#(x),"y":\#(y)}}]}"#
+    run(program, ["try", changes])
+  }
+  func isBlack(_ display: Shown) -> Bool {
+    let windows =
+      CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    let corner = display.place.split(separator: ",").compactMap { Double($0) }
+    return windows.contains { window in
+      let area = (window[kCGWindowBounds as String] as? [String: Double]) ?? [:]
+      return window[kCGWindowOwnerName as String] as? String == "glowknob"
+        && area["X"] == corner.first && area["Y"] == corner.last && area["Width"] ?? 0 >= 1000
+    }
+  }
+  func blacken() -> Bool {
+    openMenu() && press(menuItems().last { isNamed($0, "Black") })
+  }
+  if let last = displays().last {
+    check("the second display is made black", blacken())
+    check("it is", waitFor(3) { isBlack(last) } != nil)
+    check("the first one is not", !isBlack(displays()[0]))
+    check("the menu does not offer the first one", openMenu())
+    check(
+      "too",
+      menuItems().first { isNamed($0, "Black") }.map {
+        attribute($0, kAXEnabledAttribute) as? Bool == false
+      } ?? false)
+    key(53)
+    let bounds = CGDisplayBounds(UInt32(last.id) ?? 0)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+      CGEvent(
+        mouseEventSource: nil, mouseType: type,
+        mouseCursorPosition: CGPoint(x: bounds.midX, y: bounds.midY), mouseButton: .left)?
+        .post(tap: .cghidEventTap)
+      wait(0.1)
+    }
+    check("a click ends it", waitFor(3) { !isBlack(last) } != nil)
+    check("it is made black again", blacken() && waitFor(3) { isBlack(last) } != nil)
+    if let running = running() { kill(running.processIdentifier, SIGKILL) }
+    check("a killed application leaves no black", waitFor(3) { !isBlack(last) } != nil)
+    start()
+  }
+  check("both displays are in the menu", openMenu())
+  picture("two")
+  check(
+    "with a slider each", menuItems().filter { isNamed($0, "Resolution") }.count == 2,
+    "\(menuItems().map(name))")
+  key(53)
+  let first = places()
+  check("the arrangement is saved", choose("Save"))
+  move(0, -1080)
+  let moved = places()
+  check("a display is moved", moved != first, "\(moved)")
+  check("it is put back", choose("Put Back"))
+  check("where it was", waitFor(10) { places() == first } != nil, "\(places())")
+  check("without a question", button("Keep") == nil)
+  check("it is done by itself", choose("Put Back When Connected"))
+}
+second.terminate()
+restart()
+
+for words in [["--version"], ["--help"], ["--what"], ["try", "1"]] {
   let process = Process()
   process.executableURL = URL(filePath: program)
   process.arguments = words
