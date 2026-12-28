@@ -28,7 +28,7 @@ package final class TaskLater: Later {
 /// The brightness of every display, from 0 to 1. What is remembered is the share of the light that is let through.
 @MainActor
 package final class Lights {
-  private static let storageKey = "light"
+  package static let storageKey = "light"
   /// A display is told a new value at most this often. Bursts of changes are known to hang the display of a Mac.
   package static let interval = Duration.milliseconds(50)
 
@@ -41,6 +41,8 @@ package final class Lights {
   private let storage: any PreferencesStorage
   private let later: any Later
   private var shares: [String: Double]
+  private static let settleAgain = [Duration.seconds(1), .seconds(3), .seconds(8)]
+  private var settling = 0
   private var isWaiting = false
   private var changed: Set<String> = []
   private var lights: [UInt32: Double] = [:]
@@ -91,8 +93,19 @@ package final class Lights {
     if !isWaiting { flush() }
   }
 
-  /// Sets everything again, after a display came, went or changed.
+  /// Sets everything again, after a display came, went, changed or woke up. macOS puts the profile of a display back a
+  /// moment later, so it is done again.
   package func settle() {
+    settleOnce()
+    settling += 1
+    for delay in Self.settleAgain {
+      later.after(delay) { [weak self, settling] in
+        if let self, settling == self.settling { settleOnce() }
+      }
+    }
+  }
+
+  private func settleOnce() {
     let all = displays.all
     shade.forget(allBut: Set(all.map(\.id)))
     controls.forget(allBut: Set(all.map(\.id)))

@@ -77,9 +77,9 @@ struct ArrangementTests {
       stage.displays.all = all
       stage.displays.changed()
     }
-    stage.later.passFirst()
+    stage.later.passAllButLast()
     #expect(stage.trials.wishes.isEmpty)
-    stage.later.passFirst()
+    stage.later.pass()
     #expect(stage.trials.wishes.count == 1)
   }
 

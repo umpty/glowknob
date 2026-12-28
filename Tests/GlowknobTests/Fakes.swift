@@ -151,6 +151,12 @@ final class FakeLater: Later {
     if !planned.isEmpty { planned.removeFirst()() }
   }
 
+  func passAllButLast() {
+    let now = planned.dropLast()
+    planned = planned.suffix(1)
+    for action in now { action() }
+  }
+
   func pass() {
     let now = planned
     planned = []
@@ -355,6 +361,7 @@ final class Stage {
   let login = FakeLogin()
   let storage = FakeStorage()
   let later = FakeLater()
+  var safeStart = false
   var shown: [(window: NSWindow, display: UInt32?)] = []
   var indicated: [Indicator] = []
   private(set) lazy var application = {
@@ -363,6 +370,7 @@ final class Stage {
       around: around, hotKeys: hotKeys, keyboard: keyboard, login: login, defaults: storage,
       character: { _ in "n" })
     host.later = later
+    host.safeStart = safeStart
     host.present = { [weak self] in self?.shown.append(($0, $1)) }
     host.indicate = { [weak self] in self?.indicated.append($0) }
     return Application(host)

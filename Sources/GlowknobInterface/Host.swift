@@ -25,6 +25,8 @@ package struct Host {
   package let defaults: any PreferencesStorage
   package let character: (UInt16) -> String?
   package var later: any Later = TaskLater()
+  /// Somebody holds a key at the start, to begin without what was remembered.
+  package var safeStart = false
   /// Puts a window in the middle of a display, or of the one in use, with the keyboard.
   package var present: (NSWindow, UInt32?) -> Void = { $0.present(on: $1) }
   package var indicate: (Indicator) -> Void = { $0.show() }
@@ -33,8 +35,9 @@ package struct Host {
     displays: any Displays, trials: any Trials, surface: any Surface, wires: any Wires,
     light: any OwnLight, around: any Surroundings, hotKeys: any HotKeys,
     keyboard: any KeyboardKeys, login: any LoginItem, defaults: any PreferencesStorage,
-    character: @escaping (UInt16) -> String?
+    character: @escaping (UInt16) -> String?, safeStart: Bool = false
   ) {
+    self.safeStart = safeStart
     self.displays = displays
     self.trials = trials
     self.surface = surface

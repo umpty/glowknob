@@ -147,6 +147,19 @@ struct LightsTests {
     #expect(surface.changes == 2)
   }
 
+  /// macOS sets the profile again some time after a change of the mode.
+  @Test func isDarkAlsoWhenTheProfileComesLate() {
+    let lights = lights()
+    lights.set(0, on: displays.all[0])
+    later.pass()
+    later.pass()
+    lights.settle()
+    surface.tables = [:]
+    #expect(surface.top(of: 1) == 1)
+    later.passFirst()
+    #expect(surface.top(of: 1) == 0.15)
+  }
+
   @Test func aDisplayThatComesBackIsAsDarkAsItWas() {
     let lights = lights()
     let first = displays.all

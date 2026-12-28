@@ -128,7 +128,7 @@ struct ControlTests {
 
   @Test func readsWhatThereIs() async {
     _ = await connect(FakeWire([.brightness: 40, .input: 0x11]))
-    #expect(controls.share(.brightness, of: 1) == 0.4)
+    #expect(abs((controls.share(.brightness, of: 1) ?? 0) - 1.0 / 3) < 0.001)
     #expect(controls.share(.contrast, of: 1) == nil)
     #expect(controls.value(.input, of: 1) == 0x11)
   }
@@ -160,7 +160,7 @@ struct ControlTests {
 
   @Test func asksAgainWhenAnAnswerIsLost() async {
     _ = await connect(FakeWire([.brightness: 40], lost: 2))
-    #expect(controls.share(.brightness, of: 1) == 0.4)
+    #expect(abs((controls.share(.brightness, of: 1) ?? 0) - 1.0 / 3) < 0.001)
   }
 
   /// Some displays store each value in memory that wears out.
@@ -168,7 +168,7 @@ struct ControlTests {
     let wire = await connect(FakeWire([.brightness: 100]))
     for step in 0...100 { controls.set(.brightness, to: 1 - Double(step) / 125, on: 1) }
     await controls.settle()
-    #expect(wire.values[.brightness] == 20)
+    #expect(wire.values[.brightness] == 28)
     #expect(wire.changes <= 2)
     let before = wire.changes
     controls.set(.brightness, to: 0.2, on: 1)
@@ -214,6 +214,51 @@ struct ControlTests {
     controls.set(.brightness, to: 1, on: 1)
     await controls.settle()
     #expect(controls.share(.brightness, of: 1) == nil)
+    #expect(wire.changes == 0)
+  }
+
+  /// A display that is at its lowest light or contrast may show nothing at all, and nobody can then find the way back.
+  @Test func neverSendsLessThanTheFloor() async {
+    let wire = await connect(FakeWire([.brightness: 80, .contrast: 80, .volume: 80]))
+    controls.set(.brightness, to: 0, on: 1)
+    controls.set(.contrast, to: -3, on: 1)
+    controls.set(.volume, to: 0, on: 1)
+    await controls.settle()
+    #expect(wire.values[.brightness] == 10)
+    #expect(wire.values[.contrast] == 30)
+    #expect(wire.values[.volume] == 0)
+    controls.set(.brightness, toValue: 0, on: 1)
+    controls.set(.contrast, toValue: 2, on: 1)
+    await controls.settle()
+    #expect(wire.values[.brightness] == 10)
+    #expect(wire.values[.contrast] == 30)
+  }
+
+  @Test func theFloorIsTheLeftEndOfTheSlider() async {
+    _ = await connect(FakeWire([.brightness: 10, .contrast: 65]))
+    #expect(controls.share(.brightness, of: 1) == 0)
+    #expect(abs((controls.share(.contrast, of: 1) ?? 0) - 0.5) < 0.001)
+    #expect(controls.share(.brightness, of: 1, changedBy: -0.5) == 0)
+    #expect((controls.share(.brightness, of: 1, changedBy: 0.5) ?? 0) > 0.4)
+  }
+
+  @Test func aDisplayThatLiesAboutItsRangeGetsNothing() async {
+    let wire = await connect(FakeWire([.brightness: 200, .contrast: 101, .volume: 100]))
+    #expect(controls.value(.brightness, of: 1) == nil)
+    #expect(controls.value(.contrast, of: 1) == nil)
+    #expect(controls.value(.volume, of: 1) == 100)
+    controls.set(.brightness, to: 0.5, on: 1)
+    controls.set(.contrast, to: 0.5, on: 1)
+    await controls.settle()
+    #expect(wire.changes == 0)
+  }
+
+  @Test func onlyWhatWasReadIsEverWritten() async {
+    let wire = await connect(FakeWire([.brightness: 50]))
+    controls.set(.contrast, to: 0.5, on: 1)
+    controls.set(.volume, toValue: 3, on: 1)
+    controls.set(.input, toValue: 0x11, on: 1)
+    await controls.settle()
     #expect(wire.changes == 0)
   }
 }

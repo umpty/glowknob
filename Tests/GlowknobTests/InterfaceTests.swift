@@ -159,6 +159,14 @@ struct InterfaceTests {
         isARepeat: false, keyCode: code))
   }
 
+  /// Nobody could answer a question that macOS hides because another application is in front.
+  @Test func theQuestionIsSeenBehindOthers() throws {
+    let window = try ask(Stage())
+    #expect(!window.hidesOnDeactivate)
+    #expect(window.level > .normal)
+    #expect(!Indicator().window.hidesOnDeactivate)
+  }
+
   @Test func onlyKeepKeeps() throws {
     let stage = Stage()
     #expect(try ask(stage).performKeyEquivalent(with: key("k", 40, .command)))

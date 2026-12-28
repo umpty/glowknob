@@ -3,6 +3,10 @@ import GlowknobCore
 import GlowknobInterface
 import GlowknobSystem
 
+private func holdsShift() -> Bool {
+  CGEventSource.flagsState(.combinedSessionState).contains(.maskShift)
+}
+
 @MainActor
 final class ApplicationDelegate: NSObject, NSApplicationDelegate {
   private let application = Application(
@@ -12,9 +16,11 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
       surface: SystemSurface(), wires: SystemWires(), light: SystemOwnLight(),
       around: SystemSurroundings(), hotKeys: CarbonHotKeys(), keyboard: SystemKeyboardKeys(),
       login: SystemLoginItem(), defaults: UserDefaults.standard,
-      character: { KeyboardMap.current.character(for: $0) }))
+      character: { KeyboardMap.current.character(for: $0) }, safeStart: holdsShift()))
   private var statusItem: NSStatusItem?
   private var waking: Task<Void, Never>?
+  private var sessions: [Task<Void, Never>] = []
+  private var signals: [any DispatchSourceSignal] = []
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     endOtherCopies()
@@ -25,6 +31,32 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     statusItem = item
     application.start()
     watchWake()
+    watchSession()
+  }
+
+  /// Without this a signal ends the process without the end that gives the displays back.
+  func endOnSignals() {
+    for number in [SIGTERM, SIGHUP, SIGINT] {
+      signal(number, SIG_IGN)
+      let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+      source.setEventHandler { NSApp.terminate(nil) }
+      source.resume()
+      signals.append(source)
+    }
+  }
+
+  /// A program that keeps running behind another user would leave that user with a dark display.
+  private func watchSession() {
+    let center = NSWorkspace.shared.notificationCenter
+    for (name, act) in [
+      (NSWorkspace.sessionDidResignActiveNotification, { (a: Application) in a.suspend() }),
+      (NSWorkspace.sessionDidBecomeActiveNotification, { (a: Application) in a.resume() }),
+    ] {
+      sessions.append(
+        Task { [application] in
+          for await _ in center.notifications(named: name).map({ _ in 0 }) { act(application) }
+        })
+    }
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool

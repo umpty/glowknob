@@ -395,6 +395,44 @@ if let running = running() { kill(running.processIdentifier, SIGKILL) }
 check(
   "a killed application gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
 
+// MARK: The way back without seeing
+
+func dark() {
+  restart()
+  slide(to: 0)
+  check("it is dark", 14...16 ~= light(), "\(light())")
+  key(53)
+}
+
+dark()
+if let running = running() { kill(running.processIdentifier, SIGTERM) }
+check(
+  "a signal to end gives the light back", waitFor(5) { light() == 100 && running() == nil } != nil,
+  "\(light())")
+start()
+check("and it is as dark as it was, because that end was meant", 14...16 ~= light(), "\(light())")
+
+if let running = running() { kill(running.processIdentifier, SIGKILL) }
+check("a kill gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
+start()
+check("and nothing makes it dark again", light() == 100, "\(light())")
+
+dark()
+let reset = Process()
+reset.executableURL = URL(filePath: program)
+reset.arguments = ["--reset"]
+reset.standardOutput = FileHandle.nullDevice
+try reset.run()
+reset.waitUntilExit()
+check("--reset ends with 0", reset.terminationStatus == 0, "\(reset.terminationStatus)")
+check("--reset ends the application", waitFor(5) { running() == nil } != nil)
+check("--reset gives the light back", light() == 100, "\(light())")
+check(
+  "--reset forgets the darkness",
+  run("/usr/bin/defaults", ["read", identifier, "light"]).isEmpty)
+start()
+check("and it stays light", light() == 100, "\(light())")
+
 // MARK: Keys
 
 let keyboard = run("/usr/bin/hidutil", ["property", "--get", "UserKeyMapping"])
@@ -410,7 +448,7 @@ func press(_ code: CGKeyCode, _ flags: CGEventFlags) {
   }
 }
 
-press(125, [.maskControl, .maskAlternate])
+press(125, [.maskControl, .maskAlternate, .maskSecondaryFn, .maskNumericPad])
 check("a shortcut makes it darker", waitFor(3) { light() < 100 } != nil, "\(light())")
 picture("indicator")
 

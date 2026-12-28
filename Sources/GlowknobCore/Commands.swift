@@ -4,6 +4,16 @@ package enum Feature: UInt8, Sendable, CaseIterable {
   case contrast = 0x12
   case volume = 0x62
   case input = 0x60
+
+  /// The part of the range below which nobody is sent. A display at its lowest light or contrast may show nothing, and
+  /// then nobody can find the way back.
+  package var floor: Double {
+    switch self {
+    case .brightness: 0.1
+    case .contrast: 0.3
+    case .volume, .input: 0
+    }
+  }
 }
 
 package struct Reading: Sendable, Equatable {

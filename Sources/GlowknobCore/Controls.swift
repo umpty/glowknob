@@ -51,7 +51,12 @@ package final class Controls {
 
   package func share(_ feature: Feature, of display: UInt32) -> Double? {
     if feature == .brightness, let level = light.level(of: display) { return level }
-    return lines[display]?.readings[feature]?.share
+    return lines[display]?.readings[feature].map { Self.slider($0.share, feature) }
+  }
+
+  /// The share of the range as the slider shows it, without the part below the floor.
+  private static func slider(_ share: Double, _ feature: Feature) -> Double {
+    min(1, max(0, (share - feature.floor) / (1 - feature.floor)))
   }
 
   /// Where a key that changes the share by this much leads.
@@ -59,7 +64,9 @@ package final class Controls {
     if feature == .brightness, let level = light.level(of: display) {
       return min(1, max(0, level + change))
     }
-    return lines[display]?.readings[feature]?.share(changedBy: change)
+    return lines[display]?.readings[feature].map {
+      Self.slider($0.share(changedBy: change * (1 - feature.floor)), feature)
+    }
   }
 
   package func value(_ feature: Feature, of display: UInt32) -> UInt16? {
@@ -78,7 +85,8 @@ package final class Controls {
         let reply = await line.conversation.ask(feature)
         guard self.lines[display] === line else { return }
         switch reply {
-        case .reading(let reading) where reading.most > 0 || feature == .input:
+        case .reading(let reading)
+        where feature == .input || (reading.most > 0 && reading.value <= reading.most):
           if line.wanted[feature] == nil { line.readings[feature] = reading }
         case .reading, .unsupported: line.missing.insert(feature)
         case .silent: break
@@ -109,13 +117,14 @@ package final class Controls {
       return
     }
     guard let reading = lines[display]?.readings[feature] else { return }
-    set(feature, toValue: reading.value(at: share), on: display)
+    let raw = feature.floor + (1 - feature.floor) * min(1, max(0, share))
+    set(feature, toValue: reading.value(at: raw), on: display)
   }
 
   package func set(_ feature: Feature, toValue value: UInt16, on display: UInt32) {
-    guard let line = lines[display], let old = line.readings[feature], old.value != value else {
-      return
-    }
+    guard let line = lines[display], let old = line.readings[feature] else { return }
+    let value = feature == .input ? value : min(old.most, max(value, old.value(at: feature.floor)))
+    guard old.value != value else { return }
     line.readings[feature]?.value = value
     line.wanted[feature] = value
     guard !line.isSending else { return }
@@ -128,6 +137,12 @@ package final class Controls {
       }
       line.isSending = false
     }
+  }
+
+  /// Brings what the display said it has up to this share of its range, and leaves it when it is higher.
+  package func lift(_ feature: Feature, of display: UInt32, to share: Double) {
+    guard let reading = lines[display]?.readings[feature], reading.share < share else { return }
+    set(feature, toValue: reading.value(at: share), on: display)
   }
 
   package func forget(allBut displays: Set<UInt32>) {
