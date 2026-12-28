@@ -58,17 +58,10 @@ package struct SystemTrialMachine: TrialMachine {
   package func shows(_ changes: [Change]) -> Bool {
     let end = ContinuousClock.now + Self.patience
     while ContinuousClock.now < end {
-      let now = current()
-      if changes.allSatisfy({ change in now.contains { Self.isLike(change, $0) } }) { return true }
+      if changes.areMet(by: current()) { return true }
       usleep(Self.interval)
     }
     return false
-  }
-
-  private static func isLike(_ change: Change, _ now: Change) -> Bool {
-    guard change.display == now.display else { return false }
-    if let mode = change.mode, now.mode?.looksLike(mode) != true { return false }
-    return change.place.map { $0 == now.place } ?? true
   }
 
   package func answer(within seconds: Int) -> TrialAnswer {

@@ -63,7 +63,10 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     menu.removeAllItems()
     refreshes = [:]
     let all = displays.all
-    for display in all { add(display) }
+    for display in all {
+      if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+      add(display)
+    }
     if all.isEmpty { menu.addItem(note("No display")) }
     if all.count > 1 {
       menu.addItem(.separator())

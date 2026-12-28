@@ -37,7 +37,7 @@ struct InterfaceTests {
     let stage = Stage([display(1, "Left"), display(2, "Right", current: Desk.sharp)])
     #expect(
       stage.menu.items.filter { !$0.isHidden }.map(\.title) == [
-        "Left", "Brightness", "Resolution", "Refresh Rate", "Black", "Right", "Brightness",
+        "Left", "Brightness", "Resolution", "Refresh Rate", "Black", "", "Right", "Brightness",
         "Resolution",
         "Refresh Rate", "Black", "", "Arrangement", "", "Settings…",
         "Quit glowknob",
@@ -157,6 +157,14 @@ struct InterfaceTests {
         with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
         context: nil, characters: characters, charactersIgnoringModifiers: characters,
         isARepeat: false, keyCode: code))
+  }
+
+  /// Nobody could answer a question that macOS hides because another application is in front.
+  @Test func theQuestionIsSeenBehindOthers() throws {
+    let window = try ask(Stage())
+    #expect(!window.hidesOnDeactivate)
+    #expect(window.level > .normal)
+    #expect(!Indicator().window.hidesOnDeactivate)
   }
 
   @Test func onlyKeepKeeps() throws {

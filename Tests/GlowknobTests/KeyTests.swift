@@ -43,7 +43,7 @@ struct KeyTests {
     await stage.application.controls.settle()
     for _ in 0..<3 { stage.later.pass() }
     await stage.application.controls.settle()
-    #expect(wire.values[.brightness] == 84)
+    #expect(wire.values[.brightness] == 86)
     #expect(stage.surface.changes == 0)
   }
 

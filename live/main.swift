@@ -164,6 +164,13 @@ func button(_ label: String) -> AXUIElement? {
   return nil
 }
 
+/// A key goes to the application in front, so it is sent when the question is.
+func pressEscapeInTheQuestion() {
+  _ = waitFor(5) { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == identifier }
+  wait(0.5)
+  key(53)
+}
+
 func start() {
   run("/usr/bin/open", ["/Applications/glowknob.app"])
   _ = waitFor(20) { statusItem() != nil }
@@ -248,7 +255,9 @@ func trial(_ title: String, _ answer: () -> Void) -> String? {
     check("\(title): a size is chosen", false)
     return nil
   }
-  check("\(title): it asks about \(label)", waitFor(10) { button("Keep") != nil } != nil)
+  check(
+    "\(title): it asks about \(label)", waitFor(10) { button("Keep") != nil } != nil,
+    "\(windows().map(name)) \(helpers().split(separator: "\n").count) helpers, now \(shown())")
   check("\(title): the display changed", shown() != before, shown())
   answer()
   return label
@@ -262,7 +271,7 @@ _ = trial("go back") {
 check("Go Back puts it back", waitFor(10) { shown() == before } != nil, shown())
 check("the question is gone", waitFor(5) { button("Keep") == nil } != nil)
 
-_ = trial("escape") { key(53) }
+_ = trial("escape") { pressEscapeInTheQuestion() }
 check("Escape puts it back", waitFor(10) { shown() == before } != nil, shown())
 
 _ = trial("no answer") {}
@@ -386,7 +395,7 @@ check("it is as dark as it was after a new start", 14...16 ~= light(), "\(light(
 _ = trial("a change of size") {
   check(
     "the new size is as dark", waitFor(5) { 14...16 ~= light() } != nil, "\(light())")
-  key(53)
+  pressEscapeInTheQuestion()
 }
 check(
   "and the old one again", waitFor(10) { shown() == before && 14...16 ~= light() } != nil,
@@ -394,6 +403,44 @@ check(
 if let running = running() { kill(running.processIdentifier, SIGKILL) }
 check(
   "a killed application gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
+
+// MARK: The way back without seeing
+
+func dark() {
+  restart()
+  slide(to: 0)
+  check("it is dark", 14...16 ~= light(), "\(light())")
+  key(53)
+}
+
+dark()
+if let running = running() { kill(running.processIdentifier, SIGTERM) }
+check(
+  "a signal to end gives the light back", waitFor(5) { light() == 100 && running() == nil } != nil,
+  "\(light())")
+start()
+check("and it is as dark as it was, because that end was meant", 14...16 ~= light(), "\(light())")
+
+if let running = running() { kill(running.processIdentifier, SIGKILL) }
+check("a kill gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
+start()
+check("and nothing makes it dark again", light() == 100, "\(light())")
+
+dark()
+let reset = Process()
+reset.executableURL = URL(filePath: program)
+reset.arguments = ["--reset"]
+reset.standardOutput = FileHandle.nullDevice
+try reset.run()
+reset.waitUntilExit()
+check("--reset ends with 0", reset.terminationStatus == 0, "\(reset.terminationStatus)")
+check("--reset ends the application", waitFor(5) { running() == nil } != nil)
+check("--reset gives the light back", light() == 100, "\(light())")
+check(
+  "--reset forgets the darkness",
+  run("/usr/bin/defaults", ["read", identifier, "light"]).isEmpty)
+start()
+check("and it stays light", light() == 100, "\(light())")
 
 // MARK: Keys
 
@@ -410,7 +457,7 @@ func press(_ code: CGKeyCode, _ flags: CGEventFlags) {
   }
 }
 
-press(125, [.maskControl, .maskAlternate])
+press(125, [.maskControl, .maskAlternate, .maskSecondaryFn, .maskNumericPad])
 check("a shortcut makes it darker", waitFor(3) { light() < 100 } != nil, "\(light())")
 picture("indicator")
 

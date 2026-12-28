@@ -82,6 +82,8 @@ final class FakeMachine: TrialMachine {
   /// What was on the displays while the question was open.
   private(set) var asked: [UInt32: Change]?
   private(set) var sets: [Bool] = []
+  /// How often it waited in vain, which takes seconds on a real display.
+  private(set) var waits = 0
 
   init(_ displays: [UInt32] = [1]) {
     let all = displays.enumerated().map { number, id in
@@ -116,11 +118,8 @@ final class FakeMachine: TrialMachine {
   }
 
   func shows(_ changes: [Change]) -> Bool {
-    changes.allSatisfy { change in
-      guard let now = shown[change.display] else { return false }
-      return (change.mode.map { now.mode?.looksLike($0) == true } ?? true)
-        && (change.place.map { $0 == now.place } ?? true)
-    }
+    waits += changes.areMet(by: current()) ? 0 : 1
+    return changes.areMet(by: current())
   }
 
   func answer(within seconds: Int) -> TrialAnswer {
@@ -150,6 +149,12 @@ final class FakeLater: Later {
 
   func passFirst() {
     if !planned.isEmpty { planned.removeFirst()() }
+  }
+
+  func passAllButLast() {
+    let now = planned.dropLast()
+    planned = planned.suffix(1)
+    for action in now { action() }
   }
 
   func pass() {
@@ -356,6 +361,10 @@ final class Stage {
   let login = FakeLogin()
   let storage = FakeStorage()
   let later = FakeLater()
+  var safeStart = false
+  var boot = 7
+  var process: Int32 = 100
+  var alive: Set<Int32> = []
   var shown: [(window: NSWindow, display: UInt32?)] = []
   var indicated: [Indicator] = []
   private(set) lazy var application = {
@@ -364,6 +373,10 @@ final class Stage {
       around: around, hotKeys: hotKeys, keyboard: keyboard, login: login, defaults: storage,
       character: { _ in "n" })
     host.later = later
+    host.safeStart = safeStart
+    host.boot = boot
+    host.process = process
+    host.isRunning = { [alive] in alive.contains($0) }
     host.present = { [weak self] in self?.shown.append(($0, $1)) }
     host.indicate = { [weak self] in self?.indicated.append($0) }
     return Application(host)

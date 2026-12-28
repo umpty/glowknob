@@ -35,6 +35,7 @@ package final class Indicator {
       contentRect: area, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: true)
     window.isReleasedWhenClosed = false
+    window.hidesOnDeactivate = false
     window.level = .statusBar
     window.ignoresMouseEvents = true
     window.isOpaque = false

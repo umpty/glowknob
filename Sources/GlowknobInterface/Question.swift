@@ -40,6 +40,8 @@ package final class Question: NSObject {
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     window.level = .modalPanel
+    // A panel is hidden while its application is not in front, and macOS decides whether this one may be.
+    window.hidesOnDeactivate = false
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     window.initialFirstResponder = back
     count(from: seconds)
