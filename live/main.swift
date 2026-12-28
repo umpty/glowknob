@@ -164,6 +164,13 @@ func button(_ label: String) -> AXUIElement? {
   return nil
 }
 
+/// A key goes to the application in front, so it is sent when the question is.
+func pressEscapeInTheQuestion() {
+  _ = waitFor(5) { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == identifier }
+  wait(0.5)
+  key(53)
+}
+
 func start() {
   run("/usr/bin/open", ["/Applications/glowknob.app"])
   _ = waitFor(20) { statusItem() != nil }
@@ -264,7 +271,7 @@ _ = trial("go back") {
 check("Go Back puts it back", waitFor(10) { shown() == before } != nil, shown())
 check("the question is gone", waitFor(5) { button("Keep") == nil } != nil)
 
-_ = trial("escape") { key(53) }
+_ = trial("escape") { pressEscapeInTheQuestion() }
 check("Escape puts it back", waitFor(10) { shown() == before } != nil, shown())
 
 _ = trial("no answer") {}
@@ -388,7 +395,7 @@ check("it is as dark as it was after a new start", 14...16 ~= light(), "\(light(
 _ = trial("a change of size") {
   check(
     "the new size is as dark", waitFor(5) { 14...16 ~= light() } != nil, "\(light())")
-  key(53)
+  pressEscapeInTheQuestion()
 }
 check(
   "and the old one again", waitFor(10) { shown() == before && 14...16 ~= light() } != nil,

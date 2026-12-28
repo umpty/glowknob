@@ -16,7 +16,7 @@ The application is not signed with an Apple certificate. When the disk image was
 
 The face in the menu bar opens a menu with every display:
 
-- **Brightness** is the first slider. It changes the light of the display itself, and its last quarter makes the picture darker than the display can. A display that takes no commands is dimmed over the whole slider. At its left end everything can still be found.
+- **Brightness** is the first slider. It changes the light of the display itself, and its lowest quarter makes the picture darker than the display can. A display that takes no commands is dimmed over the whole slider. At its left end everything can still be found.
 - **Contrast**, **Volume** and **Input** are there when the display has them. After a change of the input the picture of the Mac is gone from that display, and the buttons of the display bring it back too.
 - **Resolution** has every size that macOS offers for the display, with the sharp ones first, also those that System Settings leaves out. **Not Sharp** has the others.
 - **Refresh Rate** has those of the size in use. Another size keeps the refresh rate, or takes the next slower one.
@@ -29,7 +29,7 @@ Without the keys of the keyboard it needs no permission. It opens no network con
 
 ### When a display is too dark
 
-The slider never goes below 15 percent of the light, never sends a display that takes commands over its cable less than 10 percent of its light or 30 percent of its contrast, and takes nothing from one that says a value outside its own range. Everything that glowknob made dark goes back when it quits, is quit by a signal (end, hangup, interrupt), is killed, or when the user of the Mac changes, and it stays back until that user comes back.
+The slider never goes below 15 percent of the light, never sends a display that takes commands over its cable less than 10 percent of its light or 30 percent of its contrast, and takes nothing from one that says a value outside its own range. Everything that glowknob made dark goes back when it quits, is told to end by a signal, is killed, or when the user of the Mac changes, and it stays back until that user comes back.
 
 Without seeing the screen:
 
@@ -53,7 +53,7 @@ Settings has a shortcut for **Brighter**, **Darker**, **Louder** and **Quieter**
 
 ### Commands to a display
 
-A display of another maker takes commands over its cable, with DDC/CI. Many have to be told in their own menu to allow it. glowknob asks a display when you open the menu, or press a shortcut, and never before, because some fail when they are asked while they wake up. It sends at most five values a second, because some displays keep each one in memory that wears out.
+A display of another maker takes commands over its cable, with DDC/CI. Many have to be told in their own menu to allow it. glowknob asks a display when you open the menu, press a shortcut or run `--reset`, and never before, because some fail when they are asked while they wake up. It sends at most five values a second, because some displays keep each one in memory that wears out.
 
 Never tried on a real external display, because the virtual Mac that runs the tests has none and a display of this kind answers nothing there: every command over the cable (reading, writing, the floors above, `--reset` on a display that was left dark by its own light), the HDMI port of a Mac, docks, HDR, waking up, pulling out the cable, and whether Shift at the start works while logging in. What the virtual Mac did show, on macOS 27 and 15, is listed in [CONTRIBUTING.md](CONTRIBUTING.md#tests). The unit tests use a display that is made up and answers as a display could, also wrongly.
 
