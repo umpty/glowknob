@@ -10,12 +10,15 @@ struct InterfaceTests {
     let displays: FakeDisplays
     let trials = FakeTrials()
     let surface = FakeSurface()
+    let wires = FakeWires()
+    let light = FakeLight()
     let storage = FakeStorage()
     let later = FakeLater()
     var shown: [(window: NSWindow, display: UInt32)] = []
     private(set) lazy var application = Application(
       Host(
-        displays: displays, trials: trials, surface: surface, defaults: storage, later: later,
+        displays: displays, trials: trials, surface: surface, wires: wires, light: light,
+        defaults: storage, later: later,
         present: { [weak self] in self?.shown.append(($0, $1)) }))
 
     init(_ all: [Display] = [display()]) { displays = FakeDisplays(all) }
@@ -54,7 +57,7 @@ struct InterfaceTests {
   @Test func eachDisplayHasItsSizesAndRates() throws {
     let stage = Stage([display(1, "Left"), display(2, "Right", current: Desk.sharp)])
     #expect(
-      stage.menu.items.map(\.title) == [
+      stage.menu.items.filter { !$0.isHidden }.map(\.title) == [
         "Left", "Brightness", "Resolution", "Refresh Rate", "Right", "Brightness", "Resolution",
         "Refresh Rate", "",
         "Quit glowknob",
@@ -77,6 +80,25 @@ struct InterfaceTests {
     #expect(stage.surface.top(of: 1) == 1)
     stage.application.end()
     #expect(stage.surface.top(of: 9) == 1)
+  }
+
+  @Test func whatTheDisplayHasAppearsWhenItAnswers() async throws {
+    let stage = Stage([display(1, "Left"), display(9, "Right")])
+    stage.wires.wires[9] = FakeWire([.brightness: 30, .volume: 80, .input: 0x0f11])
+    let menu = stage.menu
+    let hidden = { menu.items.filter(\.isHidden).map(\.title) }
+    #expect(hidden() == ["Contrast", "Volume", "Input", "Contrast", "Volume", "Input"])
+    #expect(stage.wires.wires[9]?.messages.isEmpty == true)
+    stage.application.menu.menuWillOpen(menu)
+    await stage.application.controls.settle()
+    #expect(hidden() == ["Contrast", "Volume", "Input", "Contrast"])
+    let input = try #require(menu.items.last { $0.title == "Input" })
+    #expect(input.badge?.stringValue == "HDMI 1")
+    try stage.click(try #require(input.submenu?.items.last))
+    try stage.click(try #require(input.submenu?.items.first { $0.state == .on }))
+    await stage.application.controls.settle()
+    #expect(stage.wires.wires[9]?.values[.input] == 0x1b)
+    #expect(stage.wires.wires[9]?.changes == 1)
   }
 
   @Test func sharpSizesComeFirst() throws {

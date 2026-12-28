@@ -14,25 +14,46 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     }
   }
 
+  private final class InputChoice {
+    let input: Input
+    let display: UInt32
+
+    init(_ input: Input, _ display: UInt32) {
+      self.input = input
+      self.display = display
+    }
+  }
+
   package let menu = NSMenu()
   private let displays: any Displays
   private let switcher: Switcher
   private let lights: Lights
+  private let controls: Controls
+  private var refreshes: [UInt32: () -> Void] = [:]
 
-  package init(displays: any Displays, switcher: Switcher, lights: Lights) {
+  package init(displays: any Displays, switcher: Switcher, lights: Lights, controls: Controls) {
     self.displays = displays
     self.switcher = switcher
     self.lights = lights
+    self.controls = controls
     super.init()
     menu.autoenablesItems = false
     menu.delegate = self
+    controls.changed = { [weak self] in self?.refreshes[$0]?() }
     build()
   }
 
   package func menuNeedsUpdate(_ menu: NSMenu) { if menu === self.menu { build() } }
 
+  /// The displays are asked while somebody looks, and what they have appears when they answer.
+  package func menuWillOpen(_ menu: NSMenu) {
+    guard menu === self.menu else { return }
+    for display in refreshes.keys { controls.ask(display) }
+  }
+
   private func build() {
     menu.removeAllItems()
+    refreshes = [:]
     let all = displays.all
     for display in all { add(display) }
     if all.isEmpty { menu.addItem(note("No display")) }
@@ -48,7 +69,7 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     if let problem = switcher.problem, problem.display == display.id {
       menu.addItem(note(Words.problem(problem.reason)))
     }
-    menu.addItem(brightnessItem(display))
+    addControls(display)
     menu.addItem(
       submenu("Resolution", value: Words.size(list.current.size), sizeItems(display)))
     let rates = list.rates.filter { $0.refreshRate > 0 }
@@ -60,12 +81,49 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     }
   }
 
-  private func brightnessItem(_ display: Display) -> NSMenuItem {
-    let item = NSMenuItem(title: "Brightness", action: nil, keyEquivalent: "")
-    item.view = SliderRow("Brightness", symbol: "sun.max", value: lights.level(of: display)) {
-      [lights] in lights.set($0, on: display)
+  private func addControls(_ display: Display) {
+    let id = display.id
+    let (lights, controls) = (lights, controls)
+    let brightness = slider("Brightness", "sun.max") { lights.set($0, on: display) }
+    let contrast = slider("Contrast", "circle.lefthalf.filled") {
+      controls.set(.contrast, to: $0, on: id)
     }
-    return item
+    let volume = slider("Volume", "speaker.wave.2") { controls.set(.volume, to: $0, on: id) }
+    let input = submenu("Input", value: nil, [])
+    let refresh = { [weak self] in
+      brightness.row.show(lights.level(of: display))
+      for (feature, slider) in [(Feature.contrast, contrast), (.volume, volume)] {
+        let share = controls.share(feature, of: id)
+        slider.item.isHidden = share == nil
+        if let share { slider.row.show(share) }
+      }
+      self?.showInput(of: id, in: input)
+    }
+    for item in [brightness.item, contrast.item, volume.item, input] { menu.addItem(item) }
+    refresh()
+    refreshes[id] = refresh
+  }
+
+  private func slider(
+    _ name: String, _ symbol: String, _ changed: @escaping (Double) -> Void
+  ) -> (item: NSMenuItem, row: SliderRow) {
+    let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+    let row = SliderRow(name, symbol: symbol, value: 1, changed: changed)
+    item.view = row
+    return (item, row)
+  }
+
+  private func showInput(of display: UInt32, in item: NSMenuItem) {
+    let value = controls.value(.input, of: display)
+    let current = value.flatMap(Input.init(answer:))
+    item.isHidden = value == nil
+    item.badge = current.map { NSMenuItemBadge(string: $0.name) }
+    item.submenu?.items = Input.allCases.map { input in
+      let line = self.item(input.name, #selector(chooseInput))
+      line.representedObject = InputChoice(input, display)
+      line.state = input == current ? .on : .off
+      return line
+    }
   }
 
   /// The sharp sizes, and the others one step further. A display without sharp ones has a single list.
@@ -119,6 +177,13 @@ package final class MainMenu: NSObject, NSMenuDelegate {
   @objc private func choose(_ sender: NSMenuItem) {
     guard let choice = sender.representedObject as? Choice else { return }
     switcher.show(choice.mode, on: choice.display)
+  }
+
+  @objc private func chooseInput(_ sender: NSMenuItem) {
+    guard let choice = sender.representedObject as? InputChoice, sender.state == .off else {
+      return
+    }
+    controls.set(.input, toValue: choice.input.rawValue, on: choice.display)
   }
 
   @objc private func quitItem() { NSApp.terminate(nil) }

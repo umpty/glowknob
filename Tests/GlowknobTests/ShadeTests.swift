@@ -94,9 +94,12 @@ struct LightsTests {
   private let later = FakeLater()
   private let displays = FakeDisplays([display(1), display(2, "Other")])
 
+  private let light = FakeLight()
+
   private func lights() -> Lights {
     Lights(
-      shade: Shade(surface: surface), displays: displays, storage: storage, later: later)
+      shade: Shade(surface: surface), controls: Controls(wires: FakeWires(), light: light),
+      displays: displays, storage: storage, later: later)
   }
 
   @Test func remembersEachDisplay() {
@@ -107,6 +110,28 @@ struct LightsTests {
     surface.tables = [:]
     again.settle()
     #expect(abs((surface.top(of: 1) ?? 0) - 0.575) < 0.001)
+  }
+
+  /// One slider for both: the light of the display above a quarter, and the shade below it.
+  @Test func theLightOfTheDisplayComesFirst() {
+    light.levels[1] = 0.5
+    let lights = lights()
+    let first = displays.all[0]
+    #expect(lights.level(of: first) == 0.625)
+    lights.set(0.25, on: first)
+    #expect(light.levels[1] == 0)
+    #expect(surface.changes == 0)
+    #expect(lights.level(of: first) == 0.25)
+    later.pass()
+    lights.set(0, on: first)
+    #expect(light.levels[1] == 0)
+    #expect(surface.top(of: 1) == 0.15)
+    #expect(lights.level(of: first) == 0)
+    later.pass()
+    later.pass()
+    lights.set(1, on: first)
+    #expect(light.levels[1] == 1)
+    #expect(surface.top(of: 1) == 1)
   }
 
   /// A drag sends hundreds of values. The display gets the first, the last, and few between.

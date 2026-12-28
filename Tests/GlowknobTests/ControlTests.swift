@@ -1,0 +1,175 @@
+import GlowknobCore
+import Testing
+
+struct CommandTests {
+  /// Written down by hand from the examples in the standard for DDC/CI.
+  @Test func theBytesAreThoseOfTheStandard() {
+    #expect(Commands.ask(.brightness) == [0x82, 0x01, 0x10, 0xac])
+    #expect(Commands.change(.brightness, to: 50) == [0x84, 0x03, 0x10, 0x00, 0x32, 0x9a])
+    #expect(Commands.change(.input, to: 0x1234)[3...4] == [0x12, 0x34])
+  }
+
+  private let good = FakeWire.reply(0x10, result: 0, value: 0x0132, most: 0x0200)
+
+  @Test func readsAnAnswer() {
+    #expect(
+      Commands.reply(good, to: .brightness) == .reading(Reading(value: 0x0132, most: 0x0200)))
+    #expect(
+      Commands.reply(FakeWire.reply(0x10, result: 1, value: 0), to: .brightness) == .unsupported)
+    #expect(Commands.reply(FakeWire.reply(0x10, result: 7, value: 0), to: .brightness) == .silent)
+    var odd = good
+    odd[1] = 0x51
+    #expect(
+      Commands.reply(odd, to: .brightness) == .reading(Reading(value: 0x0132, most: 0x0200)))
+  }
+
+  /// One wrong byte anywhere, and it is no answer.
+  @Test func refusesEveryChangedByte() {
+    for place in good.indices {
+      for bit in 0..<8 {
+        var bytes = good
+        bytes[place] ^= 1 << bit
+        #expect(Commands.reply(bytes, to: .brightness) == .silent)
+      }
+    }
+    #expect(Commands.reply(good, to: .contrast) == .silent)
+  }
+
+  @Test func survivesAnyBytes() {
+    var random = SystemRandomNumberGenerator()
+    for count in 0..<40 {
+      for _ in 0..<200 {
+        let bytes = (0..<count).map { _ in UInt8.random(in: 0...255, using: &random) }
+        for feature in Feature.allCases { _ = Commands.reply(bytes, to: feature) }
+      }
+    }
+  }
+
+  @Test func shares() {
+    #expect(Reading(value: 30, most: 60).share == 0.5)
+    #expect(Reading(value: 300, most: 60).share == 1)
+    #expect(Reading(value: 3, most: 0).share == 0)
+    #expect(Reading(value: 0, most: 255).value(at: 7) == 255)
+    #expect(Reading(value: 0, most: 255).value(at: -7) == 0)
+  }
+}
+
+struct CableTests {
+  private func end(_ name: String, _ isExternal: Bool = true) -> CableEnd {
+    CableEnd(
+      path: "IOService:/arm-io/\(name)/DCPAVServiceProxy", isExternal: isExternal)
+  }
+
+  private let location = "IOService:/arm-io@10F00000/AppleH16GFamilyIO/dispext1@4000000/Shim"
+
+  @Test func followsTheName() {
+    let ends = [
+      end("disp0:dcpav:0", false), end("dispext0:dcpav:0"), end("dispext1:dcpav:0"),
+      end("dispext10:dcpav:0"),
+    ]
+    #expect(Cable.end(for: location, among: ends, externalDisplays: 3) == 2)
+  }
+
+  /// Better no control than the brightness of somebody else.
+  @Test func guessesNothing() {
+    #expect(Cable.end(for: location, among: [], externalDisplays: 1) == nil)
+    #expect(
+      Cable.end(for: location, among: [end("dispext0:dcpav:0")], externalDisplays: 1) == nil)
+    let twice = [end("dispext1:dcpav:0"), end("dispext1:dcpav:1")]
+    #expect(Cable.end(for: location, among: twice, externalDisplays: 1) == nil)
+    #expect(Cable.end(for: location, among: [end("a"), end("b")], externalDisplays: 2) == nil)
+    #expect(Cable.end(for: location, among: [end("a")], externalDisplays: 2) == nil)
+    #expect(
+      Cable.end(for: "IOService:/disp0@0/Shim", among: [end("a")], externalDisplays: 1) == nil)
+  }
+
+  @Test func oneOfEachBelongsTogether() {
+    #expect(
+      Cable.end(for: location, among: [end("a", false), end("b")], externalDisplays: 1) == 1)
+  }
+}
+
+@MainActor
+struct ControlTests {
+  private let wires = FakeWires()
+  private let light = FakeLight()
+  private let controls: Controls
+
+  init() { controls = Controls(wires: wires, light: light, pause: { _ in await Task.yield() }) }
+
+  private func connect(_ wire: FakeWire) async -> FakeWire {
+    wires.wires[1] = wire
+    controls.ask(1)
+    await controls.settle()
+    return wire
+  }
+
+  @Test func readsWhatThereIs() async {
+    _ = await connect(FakeWire([.brightness: 40, .input: 0x11]))
+    #expect(controls.share(.brightness, of: 1) == 0.4)
+    #expect(controls.share(.contrast, of: 1) == nil)
+    #expect(controls.value(.input, of: 1) == 0x11)
+  }
+
+  @Test func asksOnlyOnceForWhatIsNotThere() async {
+    let wire = await connect(FakeWire([.brightness: 40]))
+    #expect(wire.messages.count == 4)
+    controls.ask(1)
+    await controls.settle()
+    #expect(wire.messages.count == 5)
+  }
+
+  @Test(arguments: [
+    FakeWire.Fault.silent, .echoes, .wrongSum, .zeros,
+  ])
+  func nothingIsShownThatWasNotSaid(fault: FakeWire.Fault) async {
+    let wire = await connect(FakeWire([.brightness: 40, .contrast: 7], fault: fault))
+    for feature in Feature.allCases { #expect(controls.value(feature, of: 1) == nil) }
+    controls.set(.brightness, to: 0.1, on: 1)
+    await controls.settle()
+    #expect(wire.changes == 0)
+  }
+
+  @Test func anAnswerToAnotherQuestionIsNotTaken() async {
+    let wire = await connect(FakeWire([.brightness: 40, .contrast: 70], fault: .answersLate))
+    #expect(controls.value(.contrast, of: 1) != 40)
+    #expect(wire.changes == 0)
+  }
+
+  @Test func asksAgainWhenAnAnswerIsLost() async {
+    _ = await connect(FakeWire([.brightness: 40], lost: 2))
+    #expect(controls.share(.brightness, of: 1) == 0.4)
+  }
+
+  /// Some displays store each value in memory that wears out.
+  @Test func aDragSendsFewValuesAndTheLastOne() async {
+    let wire = await connect(FakeWire([.brightness: 100]))
+    for step in 0...100 { controls.set(.brightness, to: 1 - Double(step) / 125, on: 1) }
+    await controls.settle()
+    #expect(wire.values[.brightness] == 20)
+    #expect(wire.changes <= 2)
+    controls.set(.brightness, to: 0.2, on: 1)
+    await controls.settle()
+    #expect(wire.changes <= 2)
+  }
+
+  @Test func theLightOfMacOSNeedsNoCable() async {
+    light.levels[1] = 0.7
+    let wire = await connect(FakeWire([.brightness: 40]))
+    #expect(wire.messages.isEmpty)
+    #expect(controls.share(.brightness, of: 1) == 0.7)
+    controls.set(.brightness, to: 3, on: 1)
+    #expect(light.levels[1] == 1)
+    controls.set(.brightness, to: .nan, on: 1)
+    #expect(light.levels[1] == 1)
+  }
+
+  @Test func aDisplayThatIsGoneIsForgotten() async {
+    let wire = await connect(FakeWire([.brightness: 40]))
+    controls.forget(allBut: [])
+    controls.set(.brightness, to: 1, on: 1)
+    await controls.settle()
+    #expect(controls.share(.brightness, of: 1) == nil)
+    #expect(wire.changes == 0)
+  }
+}

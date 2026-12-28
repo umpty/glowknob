@@ -41,6 +41,12 @@ Not tried yet, because a worker has one display that does not exist:
 5. Pull the cable out while the question is open, and connect it again. The old size is back.
 6. Move the slider down, let the Mac sleep and wake it. The picture is as dark as before.
 7. With HDR on, move the slider. The whole picture gets darker, or the slider does nothing: say which.
+8. Open the menu. Brightness is where the menu of the display itself says, and Contrast, Volume and Input appear within a second when the display has them.
+9. Move each slider. The menu of the display itself shows the same number.
+10. Choose another input with something connected to it, and come back with the buttons of the display.
+11. Do 8 and 9 at the HDMI port of the Mac, and through a dock.
+12. With two displays of the same model, move the slider of each. The right one changes.
+13. On a MacBook, move the slider of its own display. System Settings shows the same.
 
 ## Deviations
 
