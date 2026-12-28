@@ -1,4 +1,5 @@
 import GlowknobCore
+import Synchronization
 import Testing
 
 /// The same numbers in every run.
@@ -169,9 +170,31 @@ struct ControlTests {
     await controls.settle()
     #expect(wire.values[.brightness] == 20)
     #expect(wire.changes <= 2)
+    let before = wire.changes
     controls.set(.brightness, to: 0.2, on: 1)
     await controls.settle()
-    #expect(wire.changes <= 2)
+    #expect(wire.changes == before)
+  }
+
+  /// Five values a second at most, whatever a hand does.
+  @Test func waitsBetweenTwoValues() async {
+    let pauses = Mutex<[Duration]>([])
+    let controls = Controls(
+      wires: wires, light: light,
+      pause: { pause in
+        pauses.withLock { $0.append(pause) }
+        await Task.yield()
+      })
+    let wire = FakeWire([.brightness: 100, .contrast: 50])
+    wires.wires[1] = wire
+    controls.ask(1)
+    await controls.settle()
+    pauses.withLock { $0 = [] }
+    controls.set(.brightness, to: 0.5, on: 1)
+    controls.set(.contrast, to: 0.1, on: 1)
+    await controls.settle()
+    #expect(wire.changes == 2)
+    #expect(pauses.withLock { $0.count { $0 >= .milliseconds(200) } } == 2)
   }
 
   @Test func theLightOfMacOSNeedsNoCable() async {

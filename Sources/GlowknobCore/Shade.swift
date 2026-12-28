@@ -42,6 +42,9 @@ package protocol Surface: AnyObject {
   func set(_ curves: Curves, on display: UInt32) -> Bool
   /// Lays black of this opacity over the display. Zero takes it away.
   func cover(_ display: UInt32, opacity: Double)
+  /// Makes a display black until it is clicked, which only calls `clicked`.
+  func blacken(_ display: UInt32, _ isBlack: Bool)
+  var clicked: (UInt32) -> Void { get set }
 }
 
 /// Dims through the curves of a display, and with a layer over it where the curves are not taken.

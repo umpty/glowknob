@@ -29,6 +29,8 @@ Without the keys of the keyboard it needs no permission. It opens no network con
 
 ### Several displays
 
+**Black** makes one display black while you work on another, until you choose it again or click on the black. The display stays on. One display always stays as it is.
+
 **Arrangement** saves how the displays lie and which sizes they have, one for each set of displays, and puts it back. With **Put Back When Connected** that happens by itself three seconds after the same displays are together again. When a size changes with it, glowknob asks as always. Displays that mirror each other are left as they are.
 
 ### Keys
