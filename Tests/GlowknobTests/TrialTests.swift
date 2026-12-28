@@ -23,6 +23,7 @@ struct TrialTests {
     #expect(machine.asked?[1]?.mode == Desk.sharp)
     #expect(machine.shown == before && machine.lasting == before)
     #expect(!machine.sets.contains(true))
+    #expect(machine.waits == 0)
     #expect(machine.told == [.on, .back])
   }
 

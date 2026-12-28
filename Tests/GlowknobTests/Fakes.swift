@@ -82,6 +82,8 @@ final class FakeMachine: TrialMachine {
   /// What was on the displays while the question was open.
   private(set) var asked: [UInt32: Change]?
   private(set) var sets: [Bool] = []
+  /// How often it waited in vain, which takes seconds on a real display.
+  private(set) var waits = 0
 
   init(_ displays: [UInt32] = [1]) {
     let all = displays.enumerated().map { number, id in
@@ -116,11 +118,8 @@ final class FakeMachine: TrialMachine {
   }
 
   func shows(_ changes: [Change]) -> Bool {
-    changes.allSatisfy { change in
-      guard let now = shown[change.display] else { return false }
-      return (change.mode.map { now.mode?.looksLike($0) == true } ?? true)
-        && (change.place.map { $0 == now.place } ?? true)
-    }
+    waits += changes.areMet(by: current()) ? 0 : 1
+    return changes.areMet(by: current())
   }
 
   func answer(within seconds: Int) -> TrialAnswer {

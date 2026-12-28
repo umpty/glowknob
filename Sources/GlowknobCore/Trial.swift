@@ -24,6 +24,19 @@ package struct Change: Sendable, Hashable, Codable {
   }
 }
 
+extension [Change] {
+  /// Whether the displays are like this. What a change leaves out may be anything.
+  package func areMet(by now: [Change]) -> Bool {
+    allSatisfy { change in
+      now.contains { now in
+        now.display == change.display
+          && change.mode.map { now.mode?.looksLike($0) == true } ?? true
+          && change.place.map { $0 == now.place } ?? true
+      }
+    }
+  }
+}
+
 /// A change of the displays that somebody wants to see before keeping it. Travels as the words of a command.
 package struct Wish: Sendable, Equatable, Codable {
   package let changes: [Change]
@@ -141,6 +154,8 @@ package enum Trial {
     // A display that was pulled out in the meantime cannot go back, and must not keep the others from it.
     let connected = Set(machine.current().map(\.display))
     let before = before.filter { connected.contains($0.display) }
-    return machine.shows(before) || machine.set(before, lasting: false) && machine.shows(before)
+    // Asking `shows` first would wait for something that nobody has asked for yet.
+    if before.areMet(by: machine.current()) { return true }
+    return machine.set(before, lasting: false) && machine.shows(before)
   }
 }
