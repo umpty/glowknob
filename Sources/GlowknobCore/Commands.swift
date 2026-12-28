@@ -17,6 +17,14 @@ package struct Reading: Sendable, Equatable {
 
   package var share: Double { most == 0 ? 0 : min(1, Double(value) / Double(most)) }
 
+  /// The share after a change that is at least one step of the display, which may have few.
+  package func share(changedBy change: Double) -> Double {
+    guard most > 0, change != 0 else { return share }
+    let wanted = Double(value(at: share + change))
+    let least = Double(value) + (change < 0 ? -1 : 1)
+    return min(1, max(0, (change < 0 ? min(wanted, least) : max(wanted, least)) / Double(most)))
+  }
+
   package func value(at share: Double) -> UInt16 {
     UInt16((Double(most) * min(1, max(0, share))).rounded())
   }

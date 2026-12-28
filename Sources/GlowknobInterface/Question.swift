@@ -1,15 +1,15 @@
 package import AppKit
 package import GlowknobCore
 
-/// Escape is the same as the button in its corner.
 private final class Panel: NSPanel {
-  override func cancelOperation(_ sender: Any?) { performClose(sender) }
+  var cancelled: () -> Void = {}
+  override func cancelOperation(_ sender: Any?) { cancelled() }
   override var canBecomeKey: Bool { true }
 }
 
 /// Asks on the changed display whether it can be seen. Everything but Keep puts it back.
 @MainActor
-package final class Question: NSObject, NSWindowDelegate {
+package final class Question: NSObject {
   package let window: NSPanel
   package let display: UInt32
   private let time = NSTextField(labelWithString: "")
@@ -19,10 +19,12 @@ package final class Question: NSObject, NSWindowDelegate {
   package init(_ wish: ModeWish, answer: @escaping (TrialAnswer) -> Void) {
     display = wish.display
     self.answer = answer
-    window = Panel(
-      contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered,
+    let panel = Panel(
+      contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered,
       defer: true)
+    window = panel
     super.init()
+    panel.cancelled = { [weak self] in self?.goBack() }
     let question = NSTextField(labelWithString: Words.question(wish))
     question.font = .systemFont(ofSize: Theme.Text.body, weight: .semibold)
     time.font = .monospacedDigitSystemFont(ofSize: Theme.Text.body, weight: .regular)
@@ -38,7 +40,6 @@ package final class Question: NSObject, NSWindowDelegate {
     window.isReleasedWhenClosed = false
     window.level = .modalPanel
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    window.delegate = self
     window.initialFirstResponder = back
     count(from: wish.seconds)
   }
@@ -83,13 +84,7 @@ package final class Question: NSObject, NSWindowDelegate {
 
   package func close() {
     ticking?.cancel()
-    window.delegate = nil
     window.close()
-  }
-
-  package func windowShouldClose(_ sender: NSWindow) -> Bool {
-    answer(.goBack)
-    return false
   }
 
   @objc private func goBack() { answer(.goBack) }

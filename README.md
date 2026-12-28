@@ -25,7 +25,13 @@ A new one is shown first, and glowknob asks whether to keep it. Without an answe
 
 The darkness of each display is remembered. It is gone as soon as glowknob ends, also when it is killed.
 
-It asks for no permission and opens no network connection.
+Without the keys of the keyboard it needs no permission. It opens no network connection.
+
+### Keys
+
+Settings has a shortcut for **Brighter**, **Darker**, **Louder** and **Quieter**. The first two are for the display with the pointer, the others for the display that the sound goes to.
+
+**Brightness and volume keys** listens to those of the keyboard too. macOS asks for a permission for it, Input Monitoring. glowknob looks at these keys only, takes none away from macOS and changes nothing on the keyboard. The volume keys work when the sound goes to a display and macOS cannot change its volume.
 
 ### Commands to a display
 
@@ -40,6 +46,10 @@ macOS has no described way for this, so three hidden ones are used. Each is look
 | `IOAVServiceWriteI2C` and those next to it | Commands to a display, on a Mac with Apple silicon | The slider dims the picture |
 | `CoreDisplay_DisplayCreateInfoDictionary` | Which cable belongs to which display | No commands are sent |
 | `DisplayServicesSetBrightness` and those next to it | The light of a MacBook and of the displays of Apple | The slider dims the picture |
+
+## Configuration
+
+In Settings: opening at login, the shortcuts, and the keys of the keyboard.
 
 ## Development
 

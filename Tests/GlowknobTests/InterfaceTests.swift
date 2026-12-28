@@ -4,62 +4,41 @@ import GlowknobInterface
 import Testing
 
 @MainActor
-struct InterfaceTests {
-  @MainActor
-  private final class Stage {
-    let displays: FakeDisplays
-    let trials = FakeTrials()
-    let surface = FakeSurface()
-    let wires = FakeWires()
-    let light = FakeLight()
-    let storage = FakeStorage()
-    let later = FakeLater()
-    var shown: [(window: NSWindow, display: UInt32)] = []
-    private(set) lazy var application = Application(
-      Host(
-        displays: displays, trials: trials, surface: surface, wires: wires, light: light,
-        defaults: storage, later: later,
-        present: { [weak self] in self?.shown.append(($0, $1)) }))
-
-    init(_ all: [Display] = [display()]) { displays = FakeDisplays(all) }
-
-    var menu: NSMenu {
-      application.menu.menuNeedsUpdate(application.menu.menu)
-      return application.menu.menu
+extension Stage {
+  func item(_ path: String...) throws -> NSMenuItem {
+    var menu: NSMenu? = self.menu
+    var item: NSMenuItem?
+    for title in path {
+      item = menu?.items.first { $0.title == title }
+      menu = item?.submenu
     }
-
-    func item(_ path: String...) throws -> NSMenuItem {
-      var menu: NSMenu? = self.menu
-      var item: NSMenuItem?
-      for title in path {
-        item = menu?.items.first { $0.title == title }
-        menu = item?.submenu
-      }
-      return try #require(item)
-    }
-
-    func hear(_ news: TrialNews?, from trial: Int? = nil) throws {
-      let place = trial ?? trials.hear.count - 1
-      try #require(trials.hear.indices.contains(place))
-      trials.hear[place](news)
-    }
-
-    /// What the process of the last trial was told.
-    func answers() throws -> [TrialAnswer] { try #require(trials.running.last).answers }
-
-    func click(_ item: NSMenuItem) throws {
-      #expect(item.isEnabled)
-      let action = try #require(item.action as Selector?)
-      #expect(NSApplication.shared.sendAction(action, to: item.target, from: item))
-    }
+    return try #require(item)
   }
 
+  func hear(_ news: TrialNews?, from trial: Int? = nil) throws {
+    let place = trial ?? trials.hear.count - 1
+    try #require(trials.hear.indices.contains(place))
+    trials.hear[place](news)
+  }
+
+  /// What the process of the last trial was told.
+  func answers() throws -> [TrialAnswer] { try #require(trials.running.last).answers }
+
+  func click(_ item: NSMenuItem) throws {
+    #expect(item.isEnabled)
+    let action = try #require(item.action as Selector?)
+    #expect(NSApplication.shared.sendAction(action, to: item.target, from: item))
+  }
+}
+
+@MainActor
+struct InterfaceTests {
   @Test func eachDisplayHasItsSizesAndRates() throws {
     let stage = Stage([display(1, "Left"), display(2, "Right", current: Desk.sharp)])
     #expect(
       stage.menu.items.filter { !$0.isHidden }.map(\.title) == [
         "Left", "Brightness", "Resolution", "Refresh Rate", "Right", "Brightness", "Resolution",
-        "Refresh Rate", "",
+        "Refresh Rate", "", "Settings…",
         "Quit glowknob",
       ])
     #expect(try stage.item("Resolution").badge?.stringValue == "2560 × 1440")

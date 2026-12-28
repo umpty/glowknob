@@ -47,6 +47,7 @@ Not tried yet, because a worker has one display that does not exist:
 11. Do 8 and 9 at the HDMI port of the Mac, and through a dock.
 12. With two displays of the same model, move the slider of each. The right one changes.
 13. On a MacBook, move the slider of its own display. System Settings shows the same.
+14. Turn on Brightness and volume keys and allow it. With the sound on a display, the volume keys change that of the display. The brightness keys change the display with the pointer.
 
 ## Deviations
 
