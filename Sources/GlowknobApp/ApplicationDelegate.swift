@@ -81,24 +81,20 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     return false
   }
 
-  /// The light and the contrast that this program lowered go back first, as far as the displays answer in time.
+  /// The light and the contrast that this program lowered go back first, as far as the displays answer in time. The
+  /// run loop is turned by hand, because the answers of the displays come through it.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    var isAnswered = false
-    let answer = {
-      guard !isAnswered else { return }
-      isAnswered = true
-      NSApp.reply(toApplicationShouldTerminate: true)
-    }
+    var isDone = false
     let controls = application.controls
     Task {
       await controls.putBack(below: Reset.least)
-      answer()
+      isDone = true
     }
-    Task {
-      try? await Task.sleep(for: .seconds(4))
-      answer()
+    let end = ContinuousClock.now + .seconds(4)
+    while !isDone && ContinuousClock.now < end {
+      RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
     }
-    return .terminateLater
+    return .terminateNow
   }
 
   func applicationWillTerminate(_ notification: Notification) { application.end() }

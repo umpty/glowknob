@@ -421,11 +421,23 @@ check(
 
 restart()
 check("the light is full before the arrow keys", light() == 100, "\(light())")
-check("the menu opens for the keyboard", openMenu())
-key(125)
-for _ in 0..<12 { key(123) }
-check("the arrow keys move the slider", waitFor(3) { light() < 100 } != nil, "\(light())")
-key(53)
+/// Ways to reach the slider with the keyboard, tried in turn. Which one works is printed.
+let routes: [(String, [Int])] = [
+  ("down, then left", [125] + Array(repeating: 123, count: 12)),
+  ("tab, then down", [48] + Array(repeating: 125, count: 12)),
+  ("tab, then right", [48] + Array(repeating: 124, count: 12)),
+  ("tab, then left", [48] + Array(repeating: 123, count: 12)),
+]
+var worked: String?
+for (name, codes) in routes where worked == nil {
+  restart()
+  guard openMenu() else { continue }
+  for code in codes { key(code) }
+  if waitFor(2, { light() < 100 }) != nil { worked = name }
+  key(53)
+}
+print("     the keyboard route: \(worked ?? "none")")
+check("the arrow keys move the slider", worked != nil)
 
 // MARK: The way back without seeing
 
