@@ -10,6 +10,7 @@ package final class Application {
   package let controls: Controls
   package let settings: SettingsModel
   package let arrangements: Arrangements
+  package let blackout: Blackout
   package let keys: GlobalKeys
   package private(set) var question: Question?
   private let host: Host
@@ -25,9 +26,10 @@ package final class Application {
     lights = Lights(
       shade: Shade(surface: host.surface), controls: controls, displays: host.displays,
       storage: host.defaults, later: host.later)
+    blackout = Blackout(surface: host.surface, displays: host.displays)
     menu = MainMenu(
       displays: host.displays, switcher: switcher, lights: lights, controls: controls,
-      arrangements: arrangements)
+      arrangements: arrangements, blackout: blackout)
     let store = PreferencesStore(defaults: host.defaults)
     keys = GlobalKeys(hotKeys: host.hotKeys, keyboard: host.keyboard, store: store)
     settings = SettingsModel(
@@ -37,6 +39,7 @@ package final class Application {
       self?.placeQuestion()
       self?.lights.settle()
       self?.arrangements.settle()
+      self?.blackout.settle()
     }
     keys.pressed = { [weak self] in self?.act($0, isMacKey: $1) }
     menu.showSettings = { [weak self] in self?.showSettings() }
@@ -48,7 +51,10 @@ package final class Application {
     keys.followKeyboard()
   }
 
-  package func end() { lights.end() }
+  package func end() {
+    blackout.endAll()
+    lights.end()
+  }
 
   private func follow() {
     guard case .asking(let wish) = switcher.state else {

@@ -37,8 +37,9 @@ struct InterfaceTests {
     let stage = Stage([display(1, "Left"), display(2, "Right", current: Desk.sharp)])
     #expect(
       stage.menu.items.filter { !$0.isHidden }.map(\.title) == [
-        "Left", "Brightness", "Resolution", "Refresh Rate", "Right", "Brightness", "Resolution",
-        "Refresh Rate", "", "Arrangement", "", "Settings…",
+        "Left", "Brightness", "Resolution", "Refresh Rate", "Black", "Right", "Brightness",
+        "Resolution",
+        "Refresh Rate", "Black", "", "Arrangement", "", "Settings…",
         "Quit glowknob",
       ])
     #expect(try stage.item("Resolution").badge?.stringValue == "2560 × 1440")
@@ -78,6 +79,24 @@ struct InterfaceTests {
     await stage.application.controls.settle()
     #expect(stage.wires.wires[9]?.values[.input] == 0x1b)
     #expect(stage.wires.wires[9]?.changes == 1)
+  }
+
+  /// Some displays fail when they are asked while they start, wake up or are connected.
+  @Test func nothingIsSentBeforeSomebodyLooks() async {
+    let stage = Stage()
+    let wire = FakeWire([.brightness: 30])
+    stage.wires.wires[1] = wire
+    stage.storage.values["light"] = ["key 1": 0.4]
+    stage.application.start()
+    stage.displays.changed()
+    stage.application.lights.settle()
+    for _ in 0..<5 { stage.later.pass() }
+    await stage.application.controls.settle()
+    #expect(wire.messages.isEmpty)
+    #expect(stage.surface.top(of: 1) == 0.4)
+    stage.application.menu.menuWillOpen(stage.menu)
+    await stage.application.controls.settle()
+    #expect(!wire.messages.isEmpty && wire.changes == 0)
   }
 
   @Test func sharpSizesComeFirst() throws {

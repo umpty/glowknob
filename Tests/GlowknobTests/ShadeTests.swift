@@ -16,7 +16,7 @@ struct ShadeTests {
 
   /// Dimming twice must not add up.
   @Test func startsFromTheProfileEachTime() {
-    for share in [0.5, 0.4, 0.8] { shade.set(share, on: 1) }
+    for share in [0.9, 0.7, 0.8] { shade.set(share, on: 1) }
     #expect(surface.tables[1]?.isNear(FakeSurface.profile.dimmed(to: 0.8)) == true)
     shade.set(1, on: 1)
     #expect(surface.tables[1] == FakeSurface.profile)

@@ -68,6 +68,21 @@ struct ArrangementTests {
     #expect(stage.trials.wishes.count == 1)
   }
 
+  /// Displays come one after the other, and only the last set counts.
+  @Test func waitsUntilTheDisplaysAreCalm() throws {
+    let stage = Stage([left, right])
+    try saved(stage)
+    stage.application.arrangements.putsBack = true
+    for all in [[left], [left, moved()]] {
+      stage.displays.all = all
+      stage.displays.changed()
+    }
+    stage.later.passFirst()
+    #expect(stage.trials.wishes.isEmpty)
+    stage.later.passFirst()
+    #expect(stage.trials.wishes.count == 1)
+  }
+
   @Test func otherDisplaysHaveTheirOwn() throws {
     let stage = Stage([left, right])
     try saved(stage)
