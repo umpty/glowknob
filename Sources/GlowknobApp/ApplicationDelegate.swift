@@ -10,13 +10,15 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
       displays: SystemDisplays(),
       trials: SystemTrials(program: Bundle.main.executableURL ?? Bundle.main.bundleURL),
       surface: SystemSurface(), wires: SystemWires(), light: SystemOwnLight(),
-      defaults: UserDefaults.standard,
-      present: { $0.present(on: $1) }))
+      around: SystemSurroundings(), hotKeys: CarbonHotKeys(), keyboard: SystemKeyboardKeys(),
+      login: SystemLoginItem(), defaults: UserDefaults.standard,
+      character: { KeyboardMap.current.character(for: $0) }))
   private var statusItem: NSStatusItem?
   private var waking: Task<Void, Never>?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     endOtherCopies()
+    NSApp.mainMenu = WindowMenus.make()
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = Mark.image
     item.menu = application.menu.menu

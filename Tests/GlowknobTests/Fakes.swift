@@ -240,3 +240,99 @@ final class FakeWires: Wires {
   var wires: [UInt32: FakeWire] = [:]
   func wire(to display: UInt32) -> (any Wire)? { wires[display] }
 }
+
+@MainActor
+final class FakeHotKeys: HotKeys {
+  var changed: () -> Void = {}
+  var problem: ShortcutProblem?
+  private(set) var actions: [Shortcut: @MainActor () -> Void] = [:]
+  private(set) var listening: Shortcut.Modifiers?
+  private(set) var heard: (@MainActor (UInt16, ShortcutProblem?) -> Void)?
+
+  func register(_ shortcut: Shortcut, action: @escaping @MainActor () -> Void)
+    -> Result<HotKeyRegistration, ShortcutProblem>
+  {
+    if let problem { return .failure(problem) }
+    actions[shortcut] = action
+    return .success(HotKeyRegistration { [weak self] in self?.actions[shortcut] = nil })
+  }
+
+  func listen(
+    with modifiers: Shortcut.Modifiers,
+    heard: @escaping @MainActor (UInt16, ShortcutProblem?) -> Void
+  ) -> HotKeyRegistration {
+    listening = modifiers
+    self.heard = heard
+    return HotKeyRegistration { [weak self] in
+      self?.listening = nil
+      self?.heard = nil
+    }
+  }
+}
+
+@MainActor
+final class FakeKeyboard: KeyboardKeys {
+  var isAllowed = false
+  private(set) var asked = 0
+  private(set) var press: (@MainActor (KeyAction) -> Void)?
+  func ask() { asked += 1 }
+
+  func listen(_ heard: (@MainActor (KeyAction) -> Void)?) -> Bool {
+    press = isAllowed ? heard : nil
+    return press != nil
+  }
+}
+
+@MainActor
+final class FakeLogin: LoginItem {
+  struct Refusal: Error {}
+  var isEnabled = false
+  var needsApproval = false
+  var refuses = false
+
+  func setEnabled(_ enabled: Bool) throws {
+    if refuses { throw Refusal() }
+    isEnabled = enabled
+  }
+}
+
+@MainActor
+final class FakeSurroundings: Surroundings {
+  var pointed: UInt32? = 1
+  var soundDisplay: String?
+}
+
+/// The whole application on made surroundings.
+@MainActor
+final class Stage {
+  let displays: FakeDisplays
+  let trials = FakeTrials()
+  let surface = FakeSurface()
+  let wires = FakeWires()
+  let light = FakeLight()
+  let around = FakeSurroundings()
+  let hotKeys = FakeHotKeys()
+  let keyboard = FakeKeyboard()
+  let login = FakeLogin()
+  let storage = FakeStorage()
+  let later = FakeLater()
+  var shown: [(window: NSWindow, display: UInt32?)] = []
+  var indicated: [Indicator] = []
+  private(set) lazy var application = {
+    var host = Host(
+      displays: displays, trials: trials, surface: surface, wires: wires, light: light,
+      around: around, hotKeys: hotKeys, keyboard: keyboard, login: login, defaults: storage,
+      character: { _ in "n" })
+    host.later = later
+    host.present = { [weak self] in self?.shown.append(($0, $1)) }
+    host.indicate = { [weak self] in self?.indicated.append($0) }
+    return Application(host)
+  }()
+
+  init(_ all: [Display] = [display()]) { displays = FakeDisplays(all) }
+
+  var menu: NSMenu {
+    application.menu.menuNeedsUpdate(application.menu.menu)
+    return application.menu.menu
+  }
+}

@@ -22,6 +22,7 @@ The main actor owns all state. Nothing polls: macOS tells when a display comes, 
 | What | Where | Format |
 |---|---|---|
 | The share of the light of each display | The defaults of `io.github.umpty.glowknob`, `light` | A number for each display, by the key that macOS gives it. One that makes no sense is left out |
+| Shortcuts and the keys of the keyboard | The same, `shortcut.` with a name, and `usesKeyboardKeys` | One key for each. One that cannot be read falls back alone |
 
 ## Flows
 
@@ -51,6 +52,7 @@ The main actor owns all state. Nothing polls: macOS tells when a display comes, 
 | The person who reads the menu | The name of a display | A display chooses its own name | Line breaks, invisible or reversing characters, endless names | They are taken out, and a name is cut at 48 characters |
 | The picture on the display | The stored share | Another program of the same user can write it | A black display after each start | Values below 15 percent are not taken |
 | The person at the display | The answers over the cable | A display, or something that says it is one | A value that makes the application fail | An answer has a fixed length, and every byte is checked |
+| What somebody types | Listening to the keyboard | macOS shows a listener every key | Something typed is kept or shown | Off by default. A key that is not one of eight is dropped where it arrives, and none is stored or logged |
 | The displays | The words of the command | Every program of the same user | A change that does not go back | The words are read into values with limits. A mode without a question is refused |
 
 Out of scope: a program that already runs as the same user, which can change the displays by itself.

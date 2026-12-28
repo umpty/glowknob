@@ -24,6 +24,8 @@ package final class Controls {
     var readings: [Feature: Reading] = [:]
     var missing: Set<Feature> = []
     var isAsking = false
+    var wasAsked = false
+    var waiting: [@MainActor () -> Void] = []
     /// What still has to be sent. Only the last value of a drag counts.
     var wanted: [Feature: UInt16] = [:]
     var isSending = false
@@ -52,6 +54,14 @@ package final class Controls {
     return lines[display]?.readings[feature]?.share
   }
 
+  /// Where a key that changes the share by this much leads.
+  package func share(_ feature: Feature, of display: UInt32, changedBy change: Double) -> Double? {
+    if feature == .brightness, let level = light.level(of: display) {
+      return min(1, max(0, level + change))
+    }
+    return lines[display]?.readings[feature]?.share(changedBy: change)
+  }
+
   package func value(_ feature: Feature, of display: UInt32) -> UInt16? {
     lines[display]?.readings[feature]?.value
   }
@@ -75,8 +85,21 @@ package final class Controls {
         }
       }
       line.isAsking = false
+      line.wasAsked = true
       self.changed(display)
+      let waiting = line.waiting
+      line.waiting = []
+      for action in waiting { action() }
     }
+  }
+
+  /// Runs `action` at once, or after the display was asked for the first time.
+  package func whenKnown(_ display: UInt32, _ action: @escaping @MainActor () -> Void) {
+    guard light.level(of: display) == nil, let line = line(to: display), !line.wasAsked else {
+      return action()
+    }
+    line.waiting.append(action)
+    ask(display)
   }
 
   package func set(_ feature: Feature, to share: Double, on display: UInt32) {

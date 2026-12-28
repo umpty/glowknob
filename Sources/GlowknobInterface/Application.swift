@@ -1,35 +1,5 @@
-package import AppKit
+import AppKit
 package import GlowknobCore
-
-/// What the application needs from the system around it.
-@MainActor
-package struct Host {
-  package let displays: any Displays
-  package let trials: any Trials
-  package let surface: any Surface
-  package let wires: any Wires
-  package let light: any OwnLight
-  package let defaults: any PreferencesStorage
-  package let later: any Later
-  /// Puts a window in the middle of a display, with the keyboard.
-  package let present: (NSWindow, UInt32) -> Void
-
-  package init(
-    displays: any Displays, trials: any Trials, surface: any Surface, wires: any Wires,
-    light: any OwnLight,
-    defaults: any PreferencesStorage, later: any Later = TaskLater(),
-    present: @escaping (NSWindow, UInt32) -> Void
-  ) {
-    self.displays = displays
-    self.trials = trials
-    self.surface = surface
-    self.wires = wires
-    self.light = light
-    self.defaults = defaults
-    self.later = later
-    self.present = present
-  }
-}
 
 /// Connects the parts.
 @MainActor
@@ -38,8 +8,12 @@ package final class Application {
   package let switcher: Switcher
   package let lights: Lights
   package let controls: Controls
+  package let settings: SettingsModel
+  package let keys: GlobalKeys
   package private(set) var question: Question?
   private let host: Host
+  private lazy var indicator = Indicator()
+  private var settingsWindow: NSWindow?
 
   package init(_ host: Host) {
     self.host = host
@@ -47,17 +21,27 @@ package final class Application {
     controls = Controls(wires: host.wires, light: host.light)
     lights = Lights(
       shade: Shade(surface: host.surface), controls: controls, displays: host.displays,
-      storage: host.defaults,
-      later: host.later)
-    menu = MainMenu(displays: host.displays, switcher: switcher, lights: lights, controls: controls)
+      storage: host.defaults, later: host.later)
+    menu = MainMenu(
+      displays: host.displays, switcher: switcher, lights: lights, controls: controls)
+    let store = PreferencesStore(defaults: host.defaults)
+    keys = GlobalKeys(hotKeys: host.hotKeys, keyboard: host.keyboard, store: store)
+    settings = SettingsModel(
+      store: store, keys: keys, login: host.login, character: host.character)
     switcher.changed = { [weak self] in self?.follow() }
     host.displays.changed = { [weak self] in
       self?.placeQuestion()
       self?.lights.settle()
     }
+    keys.pressed = { [weak self] in self?.act($0, isMacKey: $1) }
+    menu.showSettings = { [weak self] in self?.showSettings() }
   }
 
-  package func start() { lights.settle() }
+  package func start() {
+    lights.settle()
+    keys.register()
+    keys.followKeyboard()
+  }
 
   package func end() { lights.end() }
 
@@ -74,5 +58,46 @@ package final class Application {
   /// macOS moves windows when a display changes, also a moment after the change.
   private func placeQuestion() {
     if let question { host.present(question.window, question.display) }
+  }
+
+  private func showSettings() {
+    settings.refresh()
+    let window = settingsWindow ?? SettingsWindow.make(settings)
+    settingsWindow = window
+    host.present(window, nil)
+  }
+
+  /// A key of the keyboard is also heard by macOS, so what macOS does with it is left to macOS.
+  private func act(_ action: KeyAction, isMacKey: Bool) {
+    let all = host.displays.all
+    let pointed = all.first { $0.id == host.around.pointed }
+    let display: Display?
+    switch action {
+    case .brighter, .darker:
+      display = pointed
+      if isMacKey, let display, host.light.level(of: display.id) != nil { return }
+    case .louder, .quieter:
+      let name = host.around.soundDisplay
+      display = all.first { $0.name == name } ?? (isMacKey ? nil : pointed)
+    }
+    guard let display else { return }
+    controls.whenKnown(display.id) { [weak self] in self?.change(action, display) }
+  }
+
+  private func change(_ action: KeyAction, _ display: Display) {
+    let level: Double
+    switch action {
+    case .brighter, .darker:
+      level = lights.change(by: action.change, on: display)
+    case .louder, .quieter:
+      guard
+        let share = controls.share(.volume, of: display.id, changedBy: action.change)
+      else { return }
+      level = share
+      controls.set(.volume, to: level, on: display.id)
+    }
+    let screen = NSScreen.screens.first { $0.number == display.id }
+    indicator.prepare(action, level: level, in: screen?.visibleFrame ?? .zero)
+    host.indicate(indicator)
   }
 }

@@ -1,6 +1,16 @@
 import GlowknobCore
 import Testing
 
+/// The same numbers in every run.
+struct Numbers: RandomNumberGenerator {
+  var state: UInt64
+
+  mutating func next() -> UInt64 {
+    state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+    return state ^ state >> 33
+  }
+}
+
 struct CommandTests {
   /// Written down by hand from the examples in the standard for DDC/CI.
   @Test func theBytesAreThoseOfTheStandard() {
@@ -36,13 +46,24 @@ struct CommandTests {
   }
 
   @Test func survivesAnyBytes() {
-    var random = SystemRandomNumberGenerator()
+    var random = Numbers(state: 20_261_228)
     for count in 0..<40 {
       for _ in 0..<200 {
         let bytes = (0..<count).map { _ in UInt8.random(in: 0...255, using: &random) }
         for feature in Feature.allCases { _ = Commands.reply(bytes, to: feature) }
       }
     }
+  }
+
+  /// A display with few steps would not move at all when a small change is rounded.
+  @Test func aKeyMovesAtLeastOneStep() {
+    let coarse = Reading(value: 2, most: 5)
+    #expect(coarse.share(changedBy: 1.0 / 16) == 0.6)
+    #expect(coarse.share(changedBy: -1.0 / 16) == 0.2)
+    #expect(Reading(value: 5, most: 5).share(changedBy: 0.1) == 1)
+    #expect(Reading(value: 0, most: 5).share(changedBy: -0.1) == 0)
+    #expect(Reading(value: 50, most: 100).share(changedBy: 1.0 / 16) == 0.56)
+    #expect(Reading(value: 3, most: 0).share(changedBy: 1) == 0)
   }
 
   @Test func shares() {
