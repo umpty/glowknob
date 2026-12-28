@@ -39,6 +39,8 @@ Not tried yet, because a worker has one display that does not exist:
 3. Choose the highest refresh rate, and keep it. The menu of the display itself shows the same number.
 4. With two displays, choose a size on the second one. The question is on that display, and the first one stays as it is.
 5. Pull the cable out while the question is open, and connect it again. The old size is back.
+6. Move the slider down, let the Mac sleep and wake it. The picture is as dark as before.
+7. With HDR on, move the slider. The whole picture gets darker, or the slider does nothing: say which.
 
 ## Deviations
 
