@@ -98,6 +98,7 @@ package final class Lights {
   /// moment later, so it is done again.
   package func settle() {
     guard !isSuspended else { return }
+    controls.forgetAll()
     settleOnce()
     settling += 1
     for delay in Self.settleAgain {

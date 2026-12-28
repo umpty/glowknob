@@ -35,6 +35,17 @@ package struct Reading: Sendable, Equatable {
     return min(1, max(0, (change < 0 ? min(wanted, least) : max(wanted, least)) / Double(most)))
   }
 
+  /// The lowest value that is ever sent. It is rounded up, so a display with a range of 1 to 4 does not get 0.
+  package func floorValue(_ feature: Feature) -> UInt16 {
+    guard feature.floor > 0, most > 0 else { return 0 }
+    return min(most, UInt16((Double(most) * feature.floor - 1e-9).rounded(.up)))
+  }
+
+  /// Where the lowest value that is sent lies in the range.
+  package func floorShare(_ feature: Feature) -> Double {
+    most == 0 ? 0 : Double(floorValue(feature)) / Double(most)
+  }
+
   package func value(at share: Double) -> UInt16 {
     UInt16((Double(most) * min(1, max(0, share))).rounded())
   }

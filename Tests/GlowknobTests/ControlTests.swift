@@ -201,11 +201,17 @@ struct ControlTests {
     light.levels[1] = 0.7
     let wire = await connect(FakeWire([.brightness: 40]))
     #expect(wire.messages.isEmpty)
-    #expect(controls.share(.brightness, of: 1) == 0.7)
+    #expect(abs((controls.share(.brightness, of: 1) ?? 0) - 2.0 / 3) < 0.001)
     controls.set(.brightness, to: 3, on: 1)
     #expect(light.levels[1] == 1)
     controls.set(.brightness, to: .nan, on: 1)
     #expect(light.levels[1] == 1)
+    controls.set(.brightness, to: 0, on: 1)
+    #expect(light.levels[1] == 0.1)
+    controls.set(.brightness, to: -4, on: 1)
+    #expect(light.levels[1] == 0.1)
+    #expect(controls.share(.brightness, of: 1) == 0)
+    #expect(controls.share(.brightness, of: 1, changedBy: -0.5) == 0)
   }
 
   @Test func aDisplayThatIsGoneIsForgotten() async {
@@ -260,5 +266,63 @@ struct ControlTests {
     controls.set(.input, toValue: 0x11, on: 1)
     await controls.settle()
     #expect(wire.changes == 0)
+  }
+
+  /// A display with few steps gets no 0 from a floor that is rounded down.
+  @Test(
+    arguments: [(1, 1, 1), (3, 1, 1), (4, 1, 2), (14, 2, 5), (100, 10, 30)]
+      as [(UInt16, UInt16, UInt16)])
+  func theFloorIsRoundedUp(most: UInt16, light: UInt16, contrast: UInt16) async {
+    let wire = await connect(
+      FakeWire(
+        [.brightness: most, .contrast: most], most: [.brightness: most, .contrast: most]))
+    controls.set(.brightness, to: 0, on: 1)
+    controls.set(.contrast, to: 0, on: 1)
+    await controls.settle()
+    if most > 1 || wire.values[.brightness] != most {
+      #expect(wire.values[.brightness] == light)
+      #expect(wire.values[.contrast] == contrast)
+    }
+    #expect((wire.values[.brightness] ?? 0) >= 1 && (wire.values[.contrast] ?? 0) >= 1)
+    controls.set(.brightness, toValue: 0, on: 1)
+    controls.set(.contrast, toValue: 0, on: 1)
+    await controls.settle()
+    #expect((wire.values[.brightness] ?? 0) >= 1 && (wire.values[.contrast] ?? 0) >= 1)
+  }
+
+  /// A write that did not get there is not shown as if it had.
+  @Test func aRefusedValueIsNotShown() async {
+    let wire = await connect(FakeWire([.brightness: 80]))
+    wire.refuseChanges()
+    var told = 0
+    controls.changed = { _ in told += 1 }
+    controls.set(.brightness, to: 0.2, on: 1)
+    await controls.settle()
+    #expect(controls.value(.brightness, of: 1) == 80)
+    #expect(told > 0)
+  }
+
+  /// Every message to a display waits first, because displays lose messages that come at once.
+  @Test func everyMessageWaitsFirst() async {
+    let wire = FakeWire([.brightness: 80])
+    wires.wires[1] = wire
+    let waits = Mutex<[(Duration, Int)]>([])
+    let controls = Controls(
+      wires: wires, light: light,
+      pause: { pause in
+        waits.withLock { $0.append((pause, wire.messages.count)) }
+        await Task.yield()
+      })
+    controls.ask(1)
+    await controls.settle()
+    let asked = wire.messages.count
+    let early = waits.withLock { $0 }
+    for message in 0..<asked {
+      #expect(early.contains { $0.0 == .milliseconds(50) && $0.1 == message })
+    }
+    waits.withLock { $0 = [] }
+    controls.set(.brightness, to: 0.5, on: 1)
+    await controls.settle()
+    #expect(waits.withLock { $0 }.contains { $0.0 == .milliseconds(50) && $0.1 == asked })
   }
 }

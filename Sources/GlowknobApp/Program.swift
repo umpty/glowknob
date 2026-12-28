@@ -16,7 +16,7 @@ enum Program {
     usage: glowknob [--help | --version | --reset]
 
     Opened without a word it is the application in the menu bar.
-    --reset ends glowknob, forgets how dark the displays were, and brings their light up to half at least.
+    --reset kills glowknob, forgets how dark the displays were, and brings their light and contrast up to half at least.
     Exit codes: 0 done, 1 failed, 2 wrong usage.
     """
 
@@ -42,32 +42,36 @@ enum Program {
     exit(news == .kept || news == .back ? Status.success.rawValue : Status.failure.rawValue)
   }
 
-  /// For somebody who cannot see the screen, and types it blind.
+  /// For somebody who cannot see the screen, and types it blind. A copy that hangs cannot be asked to end, so it is
+  /// killed, and this waits until it is really gone.
   @MainActor
   private static func reset() {
     let defaults = UserDefaults.standard
     let others = NSRunningApplication.runningApplications(
       withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""
-    )
-    .filter { $0.processIdentifier != getpid() }
-    for other in others { other.terminate() }
+    ).map(\.processIdentifier).filter { $0 != getpid() }
+    for other in others { kill(other, SIGKILL) }
     let end = ContinuousClock.now + .seconds(5)
-    while others.contains(where: { !$0.isTerminated }) && ContinuousClock.now < end {
-      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+    func isGone(_ process: pid_t) -> Bool { kill(process, 0) != 0 && errno == ESRCH }
+    while !others.allSatisfy(isGone) && ContinuousClock.now < end {
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
     }
-    var stuck = false
-    for other in others where !other.isTerminated {
-      stuck = !other.forceTerminate() || stuck
-    }
+    let stuck = !others.allSatisfy(isGone)
     CGDisplayRestoreColorSyncSettings()
     Task {
-      await Reset.run(
+      let isDone = await Reset.run(
         controls: Controls(wires: SystemWires(), light: SystemOwnLight()), light: SystemOwnLight(),
         displays: SystemDisplays(), storage: defaults)
       defaults.synchronize()
-      exit(stuck ? Status.failure.rawValue : Status.success.rawValue)
+      if stuck { warn("glowknob: a running glowknob did not end") }
+      if !isDone { warn("glowknob: not every display could be brought up") }
+      exit(stuck || !isDone ? Status.failure.rawValue : Status.success.rawValue)
     }
     dispatchMain()
+  }
+
+  private static func warn(_ text: String) {
+    try? FileHandle.standardError.write(contentsOf: Data("\(text)\n".utf8))
   }
 
   private static func end(_ text: String, _ status: Status) {

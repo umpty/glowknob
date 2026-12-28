@@ -42,5 +42,23 @@ final class SliderRow: NSView {
     if NSEvent.pressedMouseButtons == 0 { slider.doubleValue = value }
   }
 
+  /// The menu hands its keys to the line that is chosen, so the arrows can move the slider.
+  override var acceptsFirstResponder: Bool { true }
+
+  override func keyDown(with event: NSEvent) {
+    switch event.keyCode {
+    case 123, 125: step(-Self.step)
+    case 124, 126: step(Self.step)
+    default: super.keyDown(with: event)
+    }
+  }
+
+  private static let step = 1.0 / 16
+
+  private func step(_ change: Double) {
+    slider.doubleValue = min(1, max(0, slider.doubleValue + change))
+    move()
+  }
+
   @objc private func move() { changed(slider.doubleValue) }
 }

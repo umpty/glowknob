@@ -6,7 +6,8 @@ package struct Curves: Sendable, Equatable {
 
   /// Displays keep fewer steps than a `Float` has.
   private static let step: Float = 0.01
-  /// No real profile takes half of the light. A table that does was read while the display was fading.
+  /// No real profile takes half of the light of its brightest colour. A table that does was read while the display was
+  /// fading. The other colours may be lower: a warm profile has a blue of 0.3.
   private static let least: Float = 0.5
 
   package init(red: [Float], green: [Float], blue: [Float]) {
@@ -20,7 +21,7 @@ package struct Curves: Sendable, Equatable {
 
   private var all: [[Float]] { [red, green, blue] }
 
-  package var isPlausible: Bool { all.allSatisfy { $0.max() ?? 0 >= Self.least } }
+  package var isPlausible: Bool { all.contains { $0.max() ?? 0 >= Self.least } }
 
   package func dimmed(to share: Double) -> Curves {
     Curves(

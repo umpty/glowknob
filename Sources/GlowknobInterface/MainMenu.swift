@@ -59,6 +59,19 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     for display in refreshes.keys { controls.ask(display) }
   }
 
+  /// A menu that is open while a change begins or ends must not keep what it was built with.
+  package func stateChanged() {
+    let isIdle = switcher.state == .idle
+    var rest = menu.items
+    while let item = rest.popLast() {
+      rest += item.submenu?.items ?? []
+      if item.representedObject is Choice { item.isEnabled = isIdle }
+      if item.action == #selector(putBack) {
+        item.isEnabled = arrangements.changes?.isEmpty == false && isIdle
+      }
+    }
+  }
+
   private func build() {
     menu.removeAllItems()
     refreshes = [:]
