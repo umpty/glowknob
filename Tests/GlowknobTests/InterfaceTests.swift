@@ -9,10 +9,13 @@ struct InterfaceTests {
   private final class Stage {
     let displays: FakeDisplays
     let trials = FakeTrials()
+    let surface = FakeSurface()
+    let storage = FakeStorage()
+    let later = FakeLater()
     var shown: [(window: NSWindow, display: UInt32)] = []
     private(set) lazy var application = Application(
       Host(
-        displays: displays, trials: trials,
+        displays: displays, trials: trials, surface: surface, defaults: storage, later: later,
         present: { [weak self] in self?.shown.append(($0, $1)) }))
 
     init(_ all: [Display] = [display()]) { displays = FakeDisplays(all) }
@@ -52,13 +55,28 @@ struct InterfaceTests {
     let stage = Stage([display(1, "Left"), display(2, "Right", current: Desk.sharp)])
     #expect(
       stage.menu.items.map(\.title) == [
-        "Left", "Resolution", "Refresh Rate", "Right", "Resolution", "Refresh Rate", "",
+        "Left", "Brightness", "Resolution", "Refresh Rate", "Right", "Brightness", "Resolution",
+        "Refresh Rate", "",
         "Quit glowknob",
       ])
     #expect(try stage.item("Resolution").badge?.stringValue == "2560 × 1440")
     #expect(try stage.item("Refresh Rate").badge?.stringValue == "60 Hz")
     #expect(
       try stage.item("Refresh Rate").submenu?.items.map(\.title) == ["144 Hz", "60 Hz", "59.94 Hz"])
+  }
+
+  @Test func theSliderOfADisplayDimsThatDisplay() throws {
+    let stage = Stage([display(1, "Left"), display(9, "Right")])
+    let row = try #require(stage.menu.items.last { $0.title == "Brightness" }?.view)
+    let slider = try #require(row.subviews.compactMap { $0 as? NSSlider }.first)
+    #expect(slider.doubleValue == 1)
+    #expect(slider.accessibilityLabel() == "Brightness")
+    slider.doubleValue = 0
+    #expect(slider.sendAction(slider.action, to: slider.target))
+    #expect(stage.surface.top(of: 9) == 0.15)
+    #expect(stage.surface.top(of: 1) == 1)
+    stage.application.end()
+    #expect(stage.surface.top(of: 9) == 1)
   }
 
   @Test func sharpSizesComeFirst() throws {

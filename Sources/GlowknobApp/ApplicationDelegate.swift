@@ -1,4 +1,5 @@
 import AppKit
+import GlowknobCore
 import GlowknobInterface
 import GlowknobSystem
 
@@ -8,8 +9,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     Host(
       displays: SystemDisplays(),
       trials: SystemTrials(program: Bundle.main.executableURL ?? Bundle.main.bundleURL),
+      surface: SystemSurface(), defaults: UserDefaults.standard,
       present: { $0.present(on: $1) }))
   private var statusItem: NSStatusItem?
+  private var waking: Task<Void, Never>?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     endOtherCopies()
@@ -17,12 +20,28 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     item.button?.image = Mark.image
     item.menu = application.menu.menu
     statusItem = item
+    application.start()
+    watchWake()
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
     statusItem?.button?.performClick(nil)
     return false
+  }
+
+  func applicationWillTerminate(_ notification: Notification) { application.end() }
+
+  /// Displays come back from sleep with the curves of their profile.
+  private func watchWake() {
+    let center = NSWorkspace.shared.notificationCenter
+    waking = Task { [application] in
+      for await _ in center.notifications(named: NSWorkspace.screensDidWakeNotification).map({ _ in
+        0
+      }) {
+        application.lights.settle()
+      }
+    }
   }
 
   /// The copy that was opened last stays, so that a new version takes over from the old one.

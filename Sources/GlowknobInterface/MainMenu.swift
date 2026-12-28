@@ -17,10 +17,12 @@ package final class MainMenu: NSObject, NSMenuDelegate {
   package let menu = NSMenu()
   private let displays: any Displays
   private let switcher: Switcher
+  private let lights: Lights
 
-  package init(displays: any Displays, switcher: Switcher) {
+  package init(displays: any Displays, switcher: Switcher, lights: Lights) {
     self.displays = displays
     self.switcher = switcher
+    self.lights = lights
     super.init()
     menu.autoenablesItems = false
     menu.delegate = self
@@ -46,6 +48,7 @@ package final class MainMenu: NSObject, NSMenuDelegate {
     if let problem = switcher.problem, problem.display == display.id {
       menu.addItem(note(Words.problem(problem.reason)))
     }
+    menu.addItem(brightnessItem(display))
     menu.addItem(
       submenu("Resolution", value: Words.size(list.current.size), sizeItems(display)))
     let rates = list.rates.filter { $0.refreshRate > 0 }
@@ -55,6 +58,14 @@ package final class MainMenu: NSObject, NSMenuDelegate {
           "Refresh Rate", value: Words.rate(rate),
           rates.map { choice(Words.rate($0.refreshRate), $0, display) }))
     }
+  }
+
+  private func brightnessItem(_ display: Display) -> NSMenuItem {
+    let item = NSMenuItem(title: "Brightness", action: nil, keyEquivalent: "")
+    item.view = SliderRow("Brightness", symbol: "sun.max", value: lights.level(of: display)) {
+      [lights] in lights.set($0, on: display)
+    }
+    return item
   }
 
   /// The sharp sizes, and the others one step further. A display without sharp ones has a single list.

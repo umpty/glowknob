@@ -101,3 +101,53 @@ final class FakeMachine: TrialMachine {
 
   func tell(_ news: TrialNews) { told.append(news) }
 }
+
+@MainActor
+final class FakeStorage: PreferencesStorage {
+  var values: [String: Any] = [:]
+  func object(forKey key: String) -> Any? { values[key] }
+  func set(_ value: Any?, forKey key: String) { values[key] = value }
+}
+
+/// Goes on when it is told to.
+@MainActor
+final class FakeLater: Later {
+  private var planned: [@MainActor () -> Void] = []
+  func after(_ delay: Duration, _ action: @escaping @MainActor () -> Void) {
+    planned.append(action)
+  }
+
+  func pass() {
+    let now = planned
+    planned = []
+    for action in now { action() }
+  }
+}
+
+/// Displays with curves that can be taken, refused or lost.
+@MainActor
+final class FakeSurface: Surface {
+  /// Bends a little, as a real profile does.
+  static let profile = Curves(red: [0, 0.4, 1], green: [0, 0.5, 0.95], blue: [0, 0.6, 0.9])
+  var refuses = false
+  /// Says yes and does nothing.
+  var ignores = false
+  var tables: [UInt32: Curves] = [:]
+  private(set) var covers: [UInt32: Double] = [:]
+  private(set) var changes = 0
+
+  func curves(of display: UInt32) -> Curves? { tables[display] ?? Self.profile }
+
+  func set(_ curves: Curves, on display: UInt32) -> Bool {
+    changes += 1
+    if refuses { return false }
+    if !ignores { tables[display] = curves }
+    return true
+  }
+
+  func cover(_ display: UInt32, opacity: Double) {
+    covers[display] = opacity == 0 ? nil : opacity
+  }
+
+  func top(of display: UInt32) -> Float? { curves(of: display)?.red.last }
+}
