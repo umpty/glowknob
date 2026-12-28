@@ -37,5 +37,10 @@ final class SliderRow: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { nil }
 
+  /// Shows what the display says, unless somebody is moving the slider at this moment.
+  func show(_ value: Double) {
+    if NSEvent.pressedMouseButtons == 0 { slider.doubleValue = value }
+  }
+
   @objc private func move() { changed(slider.doubleValue) }
 }

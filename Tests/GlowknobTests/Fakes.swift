@@ -1,6 +1,7 @@
 import AppKit
 import GlowknobCore
 import GlowknobInterface
+import Synchronization
 
 func mode(
   _ id: Int32, _ width: Int, _ height: Int, sharp: Bool = false, at rate: Double = 60,
@@ -150,4 +151,92 @@ final class FakeSurface: Surface {
   }
 
   func top(of display: UInt32) -> Float? { curves(of: display)?.red.last }
+}
+
+@MainActor
+final class FakeLight: OwnLight {
+  var levels: [UInt32: Double] = [:]
+  func level(of display: UInt32) -> Double? { levels[display] }
+  func set(_ level: Double, on display: UInt32) -> Bool {
+    levels[display] = level
+    return true
+  }
+}
+
+/// A display at the other end of a cable that speaks DDC/CI, as bytes.
+final class FakeWire: Wire {
+  enum Fault { case silent, echoes, wrongSum, answersLate, zeros }
+
+  private struct State {
+    var values: [Feature: UInt16]
+    var fault: Fault?
+    /// How many answers are lost before the first good one.
+    var lost = 0
+    var messages: [[UInt8]] = []
+    var pending: [UInt8] = []
+    var old: [UInt8] = []
+    var changes = 0
+  }
+
+  private let state: Mutex<State>
+
+  init(_ values: [Feature: UInt16], fault: Fault? = nil, lost: Int = 0) {
+    state = Mutex(State(values: values, fault: fault, lost: lost))
+  }
+
+  var values: [Feature: UInt16] { state.withLock { $0.values } }
+  var messages: [[UInt8]] { state.withLock { $0.messages } }
+  var changes: Int { state.withLock { $0.changes } }
+
+  static func reply(_ code: UInt8, result: UInt8, value: UInt16, most: UInt16 = 100) -> [UInt8] {
+    let body: [UInt8] = [
+      0x6e, 0x88, 2, result, code, 0, UInt8(most >> 8), UInt8(most & 0xff), UInt8(value >> 8),
+      UInt8(value & 0xff),
+    ]
+    return body + [body.reduce(0x50, ^)]
+  }
+
+  func send(_ bytes: [UInt8]) -> Bool {
+    state.withLock { state in
+      state.messages.append(bytes)
+      // The sum is over the address of the display and that of the host too.
+      guard bytes.reduce(0x6e ^ 0x51, ^) == 0, bytes[0] == 0x80 | UInt8(bytes.count - 2) else {
+        return true
+      }
+      let feature = Feature(rawValue: bytes[2])
+      if bytes[1] == 3, let feature, state.values[feature] != nil {
+        state.values[feature] = UInt16(bytes[3]) << 8 | UInt16(bytes[4])
+        state.changes += 1
+      } else if bytes[1] == 1 {
+        state.old = state.pending
+        let value = feature.flatMap { state.values[$0] }
+        state.pending = Self.reply(bytes[2], result: value == nil ? 1 : 0, value: value ?? 0)
+      }
+      return true
+    }
+  }
+
+  func receive(_ count: Int) -> [UInt8]? {
+    state.withLock { state in
+      if state.lost > 0 {
+        state.lost -= 1
+        return nil
+      }
+      switch state.fault {
+      case nil: return state.pending
+      case .silent: return nil
+      case .echoes:
+        return Array(((state.messages.last ?? []) + Array(repeating: 0, count: 11)).prefix(11))
+      case .wrongSum: return state.pending.dropLast() + [state.pending.last.map { $0 ^ 1 } ?? 0]
+      case .answersLate: return state.old
+      case .zeros: return Array(repeating: 0, count: 11)
+      }
+    }
+  }
+}
+
+@MainActor
+final class FakeWires: Wires {
+  var wires: [UInt32: FakeWire] = [:]
+  func wire(to display: UInt32) -> (any Wire)? { wires[display] }
 }

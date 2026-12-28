@@ -16,7 +16,8 @@ The application is not signed with an Apple certificate. When the disk image was
 
 The face in the menu bar opens a menu with every display:
 
-- The slider makes the picture darker, for every display on its own. At its left end 15 percent of the light is left, so that everything can still be found.
+- **Brightness** is the first slider. It changes the light of the display itself, and its last quarter makes the picture darker than the display can. A display that takes no commands is dimmed over the whole slider. At its left end everything can still be found.
+- **Contrast**, **Volume** and **Input** are there when the display has them. After a change of the input the picture of the Mac is gone from that display, and the buttons of the display bring it back too.
 - **Resolution** has every size that macOS offers for the display, with the sharp ones first, also those that System Settings leaves out. **Not Sharp** has the others.
 - **Refresh Rate** has those of the size in use. Another size keeps the refresh rate, or takes the next slower one.
 
@@ -25,6 +26,20 @@ A new one is shown first, and glowknob asks whether to keep it. Without an answe
 The darkness of each display is remembered. It is gone as soon as glowknob ends, also when it is killed.
 
 It asks for no permission and opens no network connection.
+
+### Commands to a display
+
+A display of another maker takes commands over its cable, with DDC/CI. Many have to be told in their own menu to allow it. glowknob asks a display when you open the menu, or press a shortcut, and never before, because some fail when they are asked while they wake up. It sends at most five values a second, because some displays keep each one in memory that wears out.
+
+Not tested yet on a real display: every command, the HDMI port of a Mac, HDR, and waking up.
+
+macOS has no described way for this, so three hidden ones are used. Each is looked up while glowknob runs, and without it the rest works:
+
+| Hidden function | Used for | Without it |
+|---|---|---|
+| `IOAVServiceWriteI2C` and those next to it | Commands to a display, on a Mac with Apple silicon | The slider dims the picture |
+| `CoreDisplay_DisplayCreateInfoDictionary` | Which cable belongs to which display | No commands are sent |
+| `DisplayServicesSetBrightness` and those next to it | The light of a MacBook and of the displays of Apple | The slider dims the picture |
 
 ## Development
 

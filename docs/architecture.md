@@ -8,7 +8,7 @@ glowknob is a menu bar application. It reads and changes the displays through Co
 
 | Component | Responsible for | May depend on |
 |---|---|---|
-| `GlowknobCore` | Values and rules: which modes there are to choose from, `Trial`, which shows a change and takes it back, and `Switcher`, which starts it and asks. `Lights` keeps the slider of each display, and `Shade` makes a picture darker. No windows and nothing of macOS | Foundation |
+| `GlowknobCore` | Values and rules: which modes there are to choose from, `Trial`, which shows a change and takes it back, and `Switcher`, which starts it and asks. `Lights` keeps the slider of each display, and `Shade` makes a picture darker. `Controls` talks to the displays through `Conversation`, in the bytes of `Commands`. No windows and nothing of macOS | Foundation |
 | `GlowknobInterface` | The menu, the question and the mark, and `Application`, which connects the parts. Reaches the system only through protocols | `GlowknobCore`, AppKit |
 | `GlowknobSystem` | The real displays, and the process that changes them | `GlowknobCore`, `GlowknobInterface`, CoreGraphics |
 | `GlowknobApp` | The symbol in the menu bar, and the start | All |
@@ -37,6 +37,10 @@ The main actor owns all state. Nothing polls: macOS tells when a display comes, 
 
 **Back.** The process puts every display as it was in one change, and reads it back too. When that fails, the menu says that macOS chose something else.
 
+**A command.** `Controls` asks a display for its light, contrast, volume and input when the menu opens. What it does not have is not asked for again, and what it does not answer is not shown. An answer counts when each byte that is known is right. While a value is on its way only the last one that is wanted is kept, and 200 milliseconds lie between two.
+
+**Which cable.** macOS names the display controller in the place of a display and in that of its cable. Only one cable with the same name is used, or the only one there is with the only display. In every other case there are no commands: one to the wrong display is worse.
+
 **Darker.** `Shade` reads the curves of the display, which hold its colour profile, and sets them again with each value multiplied. It keeps the ones it found, so that a second change does not add up, and takes new ones for them when a profile or a mode changed them. Then it reads them back. Where the display does not have them, a black window that lets every click through lies over it instead. macOS drops both when the application ends. A change of a mode and waking up undo the curves, so they are set again after each. A drag sets them at most 20 times a second.
 
 ## Threats
@@ -46,6 +50,7 @@ The main actor owns all state. Nothing polls: macOS tells when a display comes, 
 | The picture on the display | A mode | macOS lists modes that a display or its cable cannot show | Nobody can see how to go back | The table above |
 | The person who reads the menu | The name of a display | A display chooses its own name | Line breaks, invisible or reversing characters, endless names | They are taken out, and a name is cut at 48 characters |
 | The picture on the display | The stored share | Another program of the same user can write it | A black display after each start | Values below 15 percent are not taken |
+| The person at the display | The answers over the cable | A display, or something that says it is one | A value that makes the application fail | An answer has a fixed length, and every byte is checked |
 | The displays | The words of the command | Every program of the same user | A change that does not go back | The words are read into values with limits. A mode without a question is refused |
 
 Out of scope: a program that already runs as the same user, which can change the displays by itself.
