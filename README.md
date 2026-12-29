@@ -60,6 +60,11 @@ The safest way, with one screen that always stays readable:
 7. Leave Input alone: only the buttons of the display bring it back.
 8. The slider of the MacBook itself last, with its brightness keys at hand.
 
+When a value looks wrong at any step:
+
+1. Stop and move nothing more.
+2. Choose Quit glowknob, send the `--reset` line, and set what is left with the buttons of the display, or with the brightness keys of the MacBook.
+
 ### Several displays
 
 **Black** makes one display black while you work on another, until you choose it again or click on the black. The display stays on. One display always stays as it is.
