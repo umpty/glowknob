@@ -78,6 +78,7 @@ package final class Application {
   package func resume() { lights.resume() }
 
   private func follow() {
+    menu.stateChanged()
     guard case .asking(let wish) = switcher.state else {
       question?.close()
       question = nil

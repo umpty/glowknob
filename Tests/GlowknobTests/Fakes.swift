@@ -143,7 +143,9 @@ final class FakeStorage: PreferencesStorage {
 @MainActor
 final class FakeLater: Later {
   private var planned: [@MainActor () -> Void] = []
+  private(set) var delays: [Duration] = []
   func after(_ delay: Duration, _ action: @escaping @MainActor () -> Void) {
+    delays.append(delay)
     planned.append(action)
   }
 
@@ -191,7 +193,9 @@ final class FakeSurface: Surface {
 
   var clicked: (UInt32) -> Void = { _ in }
   private(set) var black: Set<UInt32> = []
+  private(set) var laid = 0
   func blacken(_ display: UInt32, _ isBlack: Bool) {
+    if isBlack { laid += 1 }
     if isBlack { black.insert(display) } else { black.remove(display) }
   }
 
@@ -201,8 +205,10 @@ final class FakeSurface: Surface {
 @MainActor
 final class FakeLight: OwnLight {
   var levels: [UInt32: Double] = [:]
+  var refuses = false
   func level(of display: UInt32) -> Double? { levels[display] }
   func set(_ level: Double, on display: UInt32) -> Bool {
+    if refuses { return false }
     levels[display] = level
     return true
   }
@@ -221,13 +227,21 @@ final class FakeWire: Wire {
     var pending: [UInt8] = []
     var old: [UInt8] = []
     var changes = 0
+    var most: [Feature: UInt16] = [:]
+    var refusesChanges = false
   }
 
   private let state: Mutex<State>
 
-  init(_ values: [Feature: UInt16], fault: Fault? = nil, lost: Int = 0) {
-    state = Mutex(State(values: values, fault: fault, lost: lost))
+  init(
+    _ values: [Feature: UInt16], fault: Fault? = nil, lost: Int = 0,
+    most: [Feature: UInt16] = [:]
+  ) {
+    state = Mutex(State(values: values, fault: fault, lost: lost, most: most))
   }
+
+  /// Does not take any value, and says so.
+  func refuseChanges() { state.withLock { $0.refusesChanges = true } }
 
   var values: [Feature: UInt16] { state.withLock { $0.values } }
   var messages: [[UInt8]] { state.withLock { $0.messages } }
@@ -244,6 +258,7 @@ final class FakeWire: Wire {
   func send(_ bytes: [UInt8]) -> Bool {
     state.withLock { state in
       state.messages.append(bytes)
+      if state.refusesChanges, bytes[1] == 3 { return false }
       // The sum is over the address of the display and that of the host too.
       guard bytes.reduce(0x6e ^ 0x51, ^) == 0, bytes[0] == 0x80 | UInt8(bytes.count - 2) else {
         return true
@@ -255,7 +270,9 @@ final class FakeWire: Wire {
       } else if bytes[1] == 1 {
         state.old = state.pending
         let value = feature.flatMap { state.values[$0] }
-        state.pending = Self.reply(bytes[2], result: value == nil ? 1 : 0, value: value ?? 0)
+        state.pending = Self.reply(
+          bytes[2], result: value == nil ? 1 : 0, value: value ?? 0,
+          most: feature.flatMap { state.most[$0] } ?? 100)
       }
       return true
     }

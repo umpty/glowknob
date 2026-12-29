@@ -68,6 +68,16 @@ struct ShadeTests {
     #expect(surface.top(of: 1) == 0.25)
   }
 
+  /// The warm colours of another program stay: only the brightest colour tells a fade from a profile.
+  @Test func keepsAWarmProfile() {
+    let warm = Curves(red: [0, 0.5, 1], green: [0, 0.35, 0.7], blue: [0, 0.15, 0.3])
+    surface.tables[1] = warm
+    shade.set(0.6, on: 1)
+    #expect(surface.tables[1] == warm.dimmed(to: 0.6))
+    shade.set(1, on: 1)
+    #expect(surface.tables[1] == warm)
+  }
+
   @Test func leavesNothingBehind() {
     shade.set(0.3, on: 1)
     surface.refuses = true
@@ -117,14 +127,14 @@ struct LightsTests {
     light.levels[1] = 0.5
     let lights = lights()
     let first = displays.all[0]
-    #expect(lights.level(of: first) == 0.625)
+    #expect(abs(lights.level(of: first) - 0.5833) < 0.001)
     lights.set(0.25, on: first)
-    #expect(light.levels[1] == 0)
+    #expect(light.levels[1] == 0.1)
     #expect(surface.changes == 0)
     #expect(lights.level(of: first) == 0.25)
     later.pass()
     lights.set(0, on: first)
-    #expect(light.levels[1] == 0)
+    #expect(light.levels[1] == 0.1)
     #expect(surface.top(of: 1) == 0.15)
     #expect(lights.level(of: first) == 0)
     later.pass()

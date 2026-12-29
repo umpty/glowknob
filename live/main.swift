@@ -140,11 +140,24 @@ func isMarked(_ item: AXUIElement) -> Bool {
 
 /// Chooses another size than the one in use.
 func chooseAnother() -> String? {
-  guard openMenu() else { return nil }
-  let others = choices().filter { !isMarked($0) }
-  guard let item = others.first(where: { !name($0).hasPrefix("640") }) else { return nil }
-  let label = name(item)
-  return press(item) ? label : nil
+  // Just after a change the sizes are grey for a moment, and pressing a grey line does nothing and says yes.
+  for _ in 0..<3 {
+    guard openMenu() else { return nil }
+    var found: AXUIElement?
+    _ = waitFor(5) {
+      found = choices().first {
+        !isMarked($0) && !name($0).hasPrefix("640")
+          && attribute($0, kAXEnabledAttribute) as? Bool == true
+      }
+      return found != nil
+    }
+    if let item = found {
+      let label = name(item)
+      return press(item) ? label : nil
+    }
+    key(53)
+  }
+  return nil
 }
 
 // MARK: The question
@@ -404,6 +417,28 @@ if let running = running() { kill(running.processIdentifier, SIGKILL) }
 check(
   "a killed application gives the light back", waitFor(5) { light() == 100 } != nil, "\(light())")
 
+// MARK: The keyboard in the menu
+
+restart()
+check("the light is full before the arrow keys", light() == 100, "\(light())")
+/// Ways to reach the slider with the keyboard, tried in turn. Which one works is printed.
+let routes: [(String, [Int])] = [
+  ("down, then left", [125] + Array(repeating: 123, count: 12)),
+  ("tab, then down", [48] + Array(repeating: 125, count: 12)),
+  ("tab, then right", [48] + Array(repeating: 124, count: 12)),
+  ("tab, then left", [48] + Array(repeating: 123, count: 12)),
+]
+var worked: String?
+for (name, codes) in routes where worked == nil {
+  restart()
+  guard openMenu() else { continue }
+  for code in codes { key(code) }
+  if waitFor(2, { light() < 100 }) != nil { worked = name }
+  key(53)
+}
+print("     the keyboard route: \(worked ?? "none")")
+check("the arrow keys move the slider", worked != nil)
+
 // MARK: The way back without seeing
 
 func dark() {
@@ -426,14 +461,20 @@ check("a kill gives the light back", waitFor(5) { light() == 100 } != nil, "\(li
 start()
 check("and nothing makes it dark again", light() == 100, "\(light())")
 
+/// Runs `--reset` and says how it ended.
+func resetStatus() throws -> Int32 {
+  let reset = Process()
+  reset.executableURL = URL(filePath: program)
+  reset.arguments = ["--reset"]
+  reset.standardOutput = FileHandle.nullDevice
+  try reset.run()
+  reset.waitUntilExit()
+  return reset.terminationStatus
+}
+
 dark()
-let reset = Process()
-reset.executableURL = URL(filePath: program)
-reset.arguments = ["--reset"]
-reset.standardOutput = FileHandle.nullDevice
-try reset.run()
-reset.waitUntilExit()
-check("--reset ends with 0", reset.terminationStatus == 0, "\(reset.terminationStatus)")
+let reset = try resetStatus()
+check("--reset ends with 0", reset == 0, "\(reset)")
 check("--reset ends the application", waitFor(5) { running() == nil } != nil)
 check("--reset gives the light back", light() == 100, "\(light())")
 check(
@@ -441,6 +482,16 @@ check(
   run("/usr/bin/defaults", ["read", identifier, "light"]).isEmpty)
 start()
 check("and it stays light", light() == 100, "\(light())")
+
+dark()
+let frozen = running()?.processIdentifier ?? 0
+kill(frozen, SIGSTOP)
+wait(1)
+let hung = try resetStatus()
+check("--reset ends with 0 for an application that hangs", hung == 0, "\(hung)")
+check("the application that hangs is gone", kill(frozen, 0) != 0 && errno == ESRCH)
+check("the light is back", light() == 100, "\(light())")
+start()
 
 // MARK: Keys
 
@@ -549,6 +600,15 @@ if waitFor(10, { displays().count == 2 }) == nil {
     check("it is made black again", blacken() && waitFor(3) { isBlack(last) } != nil)
     if let running = running() { kill(running.processIdentifier, SIGKILL) }
     check("a killed application leaves no black", waitFor(3) { !isBlack(last) } != nil)
+    start()
+    check("it is made black once more", blacken() && waitFor(3) { isBlack(last) } != nil)
+    let stuck = running()?.processIdentifier ?? 0
+    kill(stuck, SIGSTOP)
+    wait(1)
+    check("a black display cannot be clicked away while it hangs", isBlack(last))
+    let freed = try resetStatus()
+    check("--reset ends with 0 for black", freed == 0, "\(freed)")
+    check("--reset ends the black", waitFor(5) { !isBlack(last) } != nil)
     start()
   }
   check("both displays are in the menu", openMenu())

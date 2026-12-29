@@ -21,24 +21,35 @@ package enum Reset {
   /// At least this share of the range of a display is left after it.
   package static let least = 0.5
 
+  /// Whether everything that could be seen was brought up. A display that said nothing, or that did not take it, is
+  /// not.
   package static func run(
     controls: Controls, light: any OwnLight, displays: any Displays, storage: any PreferencesStorage
-  ) async {
+  ) async -> Bool {
     storage.set(nil, forKey: Lights.storageKey)
     storage.set(nil, forKey: runningKey)
+    var isDone = true
     for display in displays.all {
       if let level = light.level(of: display.id) {
-        if level < least { _ = light.set(least, on: display.id) }
+        if level < least, !light.set(least, on: display.id) { isDone = false }
         continue
       }
       controls.ask(display.id)
     }
     await controls.settle()
+    let features = [Feature.brightness, .contrast]
     for display in displays.all {
-      for feature in [Feature.brightness, .contrast] {
-        controls.lift(feature, of: display.id, to: least)
-      }
+      if controls.isSilent(display.id) { isDone = false }
+      for feature in features { controls.lift(feature, of: display.id, to: least) }
     }
     await controls.settle()
+    for display in displays.all {
+      for feature in features {
+        if let reading = controls.reading(feature, of: display.id), reading.share < least {
+          isDone = false
+        }
+      }
+    }
+    return isDone
   }
 }

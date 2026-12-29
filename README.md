@@ -17,6 +17,7 @@ The application is not signed with an Apple certificate. When the disk image was
 The face in the menu bar opens a menu with every display:
 
 - **Brightness** is the first slider. It changes the light of the display itself, and its lowest quarter makes the picture darker than the display can. A display that takes no commands is dimmed over the whole slider. At its left end everything can still be found.
+- Tab chooses a slider in the menu, and the arrow keys move it.
 - **Contrast**, **Volume** and **Input** are there when the display has them. After a change of the input the picture of the Mac is gone from that display, and the buttons of the display bring it back too.
 - **Resolution** has every size that macOS offers for the display, with the sharp ones first, also those that System Settings leaves out. **Not Sharp** has the others.
 - **Refresh Rate** has those of the size in use. Another size keeps the refresh rate, or takes the next slower one.
@@ -29,15 +30,22 @@ Without the keys of the keyboard it needs no permission. It opens no network con
 
 ### When a display is too dark
 
-The slider never goes below 15 percent of the light, never sends a display that takes commands over its cable less than 10 percent of its light or 30 percent of its contrast, and takes nothing from one that says a value outside its own range. Everything that glowknob made dark goes back when it quits, is told to end by a signal, is killed, or when the user of the Mac changes, and it stays back until that user comes back.
+Three things can make a display dark: the picture that glowknob darkens, a black window, and the light or contrast of the display itself.
+
+- The slider never goes below 15 percent of the picture. The colours of another program stay: a warm profile is dimmed and given back as it was.
+- A display that takes commands over its cable never gets less than 10 percent of its light or 30 percent of its contrast, rounded up, so a display with a range of 1 to 4 never gets 0. The light of a MacBook or an Apple display never gets less than 10 percent either. That light was never tried by the builders. A value outside the range that a display gave, and anything that was not read first, is not sent.
+- The picture and the black windows go back when glowknob quits, is told to end by a signal, is killed, or when the user of the Mac changes, and stay back until that user comes back.
+- The light and the contrast of the display itself are given back to what they were when glowknob began only when glowknob quits by itself, by Quit or by a signal to end, and only when it had lowered them below half. After a kill, a power cut, a change of user or removing glowknob they stay where they were; `--reset` brings them up.
 
 Without seeing the screen:
 
-- Type `/Applications/glowknob.app/Contents/MacOS/glowknob --reset` in Terminal. It ends glowknob, forgets how dark the displays were, gives the colour tables back, and brings the light and contrast of every display up to half at least when they were lower. It ends with 0 when done and with 1 when a running glowknob did not end.
-- Hold Shift while glowknob starts: what was remembered is not taken.
+- Type `/Applications/glowknob.app/Contents/MacOS/glowknob --reset` in Terminal. It kills glowknob with signal 9, also when it hangs, waits until it is gone, forgets how dark the displays were, gives the colour tables back, and brings the light and contrast of every display up to half at least when they were lower. It ends with 0 when done. It ends with 1 when glowknob did not go away, when a display said nothing, or when a display did not take the value.
+- Hold Shift while glowknob starts: what was remembered is not taken. This was tried with a stand-in only.
 - After a kill or a power cut nothing is taken again by itself.
-- A black display ends with a click on it, or with quitting glowknob.
+- A black display ends with a click on it, with quitting glowknob, or with `--reset`.
 - After a change of input the picture of the Mac is gone from that display, and only the buttons of the display bring it back.
+
+To remove glowknob, run `--reset` first, quit it, move it to the bin, and `defaults delete io.github.umpty.glowknob` takes its preferences.
 
 ### Several displays
 
@@ -55,7 +63,7 @@ Settings has a shortcut for **Brighter**, **Darker**, **Louder** and **Quieter**
 
 A display of another maker takes commands over its cable, with DDC/CI. Many have to be told in their own menu to allow it. glowknob asks a display when you open the menu, press a shortcut or run `--reset`, and never before, because some fail when they are asked while they wake up. It sends at most five values a second, because some displays keep each one in memory that wears out.
 
-Never tried on a real external display, because the virtual Mac that runs the tests has none and a display of this kind answers nothing there: every command over the cable (reading, writing, the floors above, `--reset` on a display that was left dark by its own light), the HDMI port of a Mac, docks, HDR, waking up, pulling out the cable, and whether Shift at the start works while logging in. What the virtual Mac did show, on macOS 27 and 15, is listed in [CONTRIBUTING.md](CONTRIBUTING.md#tests). The unit tests use a display that is made up and answers as a display could, also wrongly.
+Never tried on a real external display, because the virtual Mac that runs the tests has none and a display of this kind answers nothing there: every command over the cable (reading, writing, the floors above, `--reset` on a display that was left dark by its own light), the HDMI port of a Mac, docks, HDR, waking up, pulling out the cable, whether Shift at the start works while logging in, the change of user, and the light of a MacBook or an Apple display (reading, the floor, giving it back at quitting). What the virtual Mac did show, on macOS 27 and 15, is listed in [CONTRIBUTING.md](CONTRIBUTING.md#tests). The unit tests use a display that is made up and answers as a display could, also wrongly.
 
 macOS has no described way for this, so three hidden ones are used. Each is looked up while glowknob runs, and without it the rest works:
 

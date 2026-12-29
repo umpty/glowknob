@@ -167,6 +167,49 @@ struct InterfaceTests {
     #expect(!Indicator().window.hidesOnDeactivate)
   }
 
+  /// A menu that is open while the change ends has to be told, or every size stays grey.
+  @Test func anOpenMenuLearnsThatTheChangeIsOver() throws {
+    let stage = Stage()
+    stage.application.switcher.show(Desk.sharp, on: stage.displays.all[0])
+    try stage.hear(.on)
+    let menu = stage.menu
+    func sizes() -> [NSMenuItem] {
+      var rest = menu.items.first { $0.title == "Resolution" }?.submenu?.items ?? []
+      var found: [NSMenuItem] = []
+      while let item = rest.popLast() {
+        rest += item.submenu?.items ?? []
+        if item.submenu == nil && !item.isSeparatorItem { found.append(item) }
+      }
+      return found
+    }
+    #expect(!sizes().isEmpty && sizes().allSatisfy { !$0.isEnabled })
+    try stage.hear(.back)
+    try stage.hear(nil)
+    #expect(sizes().allSatisfy { $0.isEnabled })
+    #expect(sizes().contains { $0.isEnabled })
+  }
+
+  @Test func theArrowKeysMoveASlider() throws {
+    let stage = Stage()
+    let row = try #require(stage.menu.items.first { $0.title == "Brightness" }?.view)
+    let slider = try #require(row.subviews.compactMap { $0 as? NSSlider }.first)
+    #expect(row.acceptsFirstResponder)
+    func press(_ code: UInt16) throws {
+      row.keyDown(with: try key("", code, []))
+    }
+    try press(123)
+    try press(123)
+    #expect(slider.doubleValue == 0.875)
+    try press(124)
+    #expect(slider.doubleValue == 0.9375)
+    for _ in 0..<40 { try press(123) }
+    #expect(slider.doubleValue == 0)
+    stage.later.pass()
+    #expect(stage.surface.top(of: 1) == 0.15)
+    try press(0)
+    #expect(slider.doubleValue == 0)
+  }
+
   @Test func onlyKeepKeeps() throws {
     let stage = Stage()
     #expect(try ask(stage).performKeyEquivalent(with: key("k", 40, .command)))
