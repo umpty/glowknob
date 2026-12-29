@@ -91,5 +91,5 @@ In [architecture.md](architecture.md#threats).
 
 ## Done
 
-- The live tests pass on macOS 15 and 27 with the packaged application.
-- Every way back from a mode was tried with a process that is killed, one that hangs, and both.
+- The packaged application passes `live/run.sh` on macOS 15 and 27.
+- Every way back from a mode works when a process is killed, when one hangs, and both.
