@@ -4,7 +4,7 @@ import GlowknobSystem
 
 @main
 enum Program {
-  static let version = "0.1.0"
+  static let version = "0.1.1"
 
   private enum Status: Int32 {
     case success = 0
