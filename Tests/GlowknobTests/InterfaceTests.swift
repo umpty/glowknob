@@ -189,6 +189,27 @@ struct InterfaceTests {
     #expect(sizes().contains { $0.isEnabled })
   }
 
+  /// Two sliders at the same value look the same, and the one that Tab chose is lit as a menu lights an item.
+  @Test func slidersLookAlikeAndTheChosenOneIsLit() throws {
+    let stage = Stage([display(1, "Left"), display(2, "Right")])
+    let rows = stage.menu.items.filter { $0.title == "Brightness" }.compactMap(\.view)
+    #expect(rows.count == 2)
+    let sliders = rows.compactMap { $0.subviews.compactMap { $0 as? NSSlider }.first }
+    #expect(sliders.allSatisfy { $0.trackFillColor == .controlAccentColor })
+    func edge(_ row: NSView) throws -> CGFloat {
+      let rep = try #require(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+      row.cacheDisplay(in: row.bounds, to: rep)
+      let scale = CGFloat(rep.pixelsWide) / row.bounds.width
+      return try #require(rep.colorAt(x: Int(8 * scale), y: rep.pixelsHigh / 2)).alphaComponent
+    }
+    #expect(try edge(rows[0]) == 0)
+    #expect(sliders[0].becomeFirstResponder())
+    #expect(try edge(rows[0]) > 0)
+    #expect(try edge(rows[1]) == 0)
+    #expect(sliders[0].resignFirstResponder())
+    #expect(try edge(rows[0]) == 0)
+  }
+
   @Test func theArrowKeysMoveASlider() throws {
     let stage = Stage()
     let row = try #require(stage.menu.items.first { $0.title == "Brightness" }?.view)

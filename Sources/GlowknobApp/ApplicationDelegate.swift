@@ -36,6 +36,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
   private var statusItem: NSStatusItem?
   private var waking: Task<Void, Never>?
   private var sessions: [Task<Void, Never>] = []
+  private var isRestored = false
   private var signals: [any DispatchSourceSignal] = []
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -55,7 +56,9 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     for number in [SIGTERM, SIGHUP, SIGINT] {
       signal(number, SIG_IGN)
       let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-      source.setEventHandler { NSApp.terminate(nil) }
+      source.setEventHandler { [weak self] in
+        MainActor.assumeIsolated { self?.endAfterRestoring() }
+      }
       source.resume()
       signals.append(source)
     }
@@ -81,20 +84,27 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     return false
   }
 
-  /// The light and the contrast that this program lowered go back first, as far as the displays answer in time. The
-  /// run loop is turned by hand, because the answers of the displays come through it.
+  /// What was lowered too far is raised first. A signal does that without waiting inside its own handler, which would
+  /// keep the answers of the displays from coming through; every other end turns the run loop by hand.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    if isRestored { return .terminateNow }
     var isDone = false
-    let controls = application.controls
     Task {
-      await controls.putBack(below: Reset.least)
+      await application.restoreBeforeEnding()
       isDone = true
     }
-    let end = ContinuousClock.now + .seconds(4)
-    while !isDone && ContinuousClock.now < end {
+    while !isDone {
       RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
     }
     return .terminateNow
+  }
+
+  private func endAfterRestoring() {
+    Task {
+      await application.restoreBeforeEnding()
+      isRestored = true
+      NSApp.terminate(nil)
+    }
   }
 
   func applicationWillTerminate(_ notification: Notification) { application.end() }

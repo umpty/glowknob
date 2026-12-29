@@ -206,9 +206,11 @@ final class FakeSurface: Surface {
 final class FakeLight: OwnLight {
   var levels: [UInt32: Double] = [:]
   var refuses = false
+  var isDeaf = false
   func level(of display: UInt32) -> Double? { levels[display] }
   func set(_ level: Double, on display: UInt32) -> Bool {
     if refuses { return false }
+    if isDeaf { return true }
     levels[display] = level
     return true
   }
@@ -229,6 +231,7 @@ final class FakeWire: Wire {
     var changes = 0
     var most: [Feature: UInt16] = [:]
     var refusesChanges = false
+    var ignoresChanges = false
   }
 
   private let state: Mutex<State>
@@ -242,6 +245,12 @@ final class FakeWire: Wire {
 
   /// Does not take any value, and says so.
   func refuseChanges() { state.withLock { $0.refusesChanges = true } }
+
+  /// Stops answering.
+  func goSilent() { state.withLock { $0.fault = .silent } }
+
+  /// Says yes to every value and keeps the old one.
+  func ignoreChanges() { state.withLock { $0.ignoresChanges = true } }
 
   var values: [Feature: UInt16] { state.withLock { $0.values } }
   var messages: [[UInt8]] { state.withLock { $0.messages } }
@@ -264,6 +273,7 @@ final class FakeWire: Wire {
         return true
       }
       let feature = Feature(rawValue: bytes[2])
+      if state.ignoresChanges, bytes[1] == 3 { return true }
       if bytes[1] == 3, let feature, state.values[feature] != nil {
         state.values[feature] = UInt16(bytes[3]) << 8 | UInt16(bytes[4])
         state.changes += 1

@@ -84,7 +84,7 @@ struct SafetyTests {
   }
 
   @discardableResult
-  private func reset(_ stage: Stage, _ wire: FakeWire?) async -> Bool {
+  private func reset(_ stage: Stage, _ wire: FakeWire?) async -> [Display] {
     stage.wires.wires[1] = wire
     return await Reset.run(
       controls: stage.application.controls, light: stage.light, displays: stage.displays,
@@ -169,29 +169,39 @@ struct SafetyTests {
 
   @Test func resetSaysYesWhenItBroughtThemUp() async {
     let stage = Stage()
-    #expect(await reset(stage, FakeWire([.brightness: 10, .contrast: 30])))
-    #expect(await reset(Stage(), nil))
+    #expect(await reset(stage, FakeWire([.brightness: 10, .contrast: 30])).isEmpty)
+    #expect(await reset(Stage(), nil).isEmpty)
   }
 
   /// Exit 0 means that the displays are up, not that nothing was tried.
   @Test func resetSaysNoWhenADisplayDoesNotAnswer() async {
-    #expect(!(await reset(Stage(), FakeWire([.brightness: 10], fault: .silent))))
-    #expect(!(await reset(Stage(), FakeWire([.brightness: 10], fault: .zeros))))
+    #expect(await reset(Stage(), FakeWire([.brightness: 10], fault: .silent)).count == 1)
+    #expect(await reset(Stage(), FakeWire([.brightness: 10], fault: .zeros)).count == 1)
   }
 
   @Test func resetSaysNoWhenADisplayDoesNotTakeIt() async {
     let wire = FakeWire([.brightness: 10, .contrast: 80])
     wire.refuseChanges()
-    #expect(!(await reset(Stage(), wire)))
+    #expect(await reset(Stage(), wire).count == 1)
     let stage = Stage()
     stage.light.levels[1] = 0.1
     stage.light.refuses = true
-    #expect(!(await reset(stage, nil)))
+    #expect(await reset(stage, nil).count == 1)
   }
 
-  /// A kill, a change of user and removing the application leave the display as it is, and `--reset` is the way back
-  /// that is left. What a meant quit gives back is tested below.
-  @Test func displaysAreBroughtBackWhenNothingNeedsThem() async {
+  /// A display that says yes and keeps the old value is found out, and named so that somebody can go to its buttons.
+  @Test func resetReadsTheValueBackAndNamesTheDisplay() async {
+    let wire = FakeWire([.brightness: 10, .contrast: 80])
+    wire.ignoreChanges()
+    let failed = await reset(Stage([display(1, "Left")]), wire)
+    #expect(failed.map(\.name) == ["Left"])
+    let stage = Stage()
+    stage.light.levels[1] = 0.1
+    stage.light.isDeaf = true
+    #expect(await reset(stage, nil).count == 1)
+  }
+
+  @Test func quittingRaisesOnlyWhatCanHardlyBeSeen() async {
     let stage = Stage()
     let wire = FakeWire([.brightness: 80, .contrast: 75])
     stage.wires.wires[1] = wire
@@ -199,36 +209,93 @@ struct SafetyTests {
     controls.ask(1)
     await controls.settle()
     controls.set(.brightness, to: 0, on: 1)
-    controls.set(.contrast, to: 0, on: 1)
     await controls.settle()
-    #expect(wire.values[.brightness] == 10 && wire.values[.contrast] == 30)
-    await controls.putBack(below: 0.5)
-    #expect(wire.values[.brightness] == 80 && wire.values[.contrast] == 75)
+    #expect(wire.values[.brightness] == 10)
+    await controls.putBack()
+    #expect(wire.values[.brightness] == 15)
+    #expect(wire.values[.contrast] == 75)
   }
 
-  @Test func whatWasNotLoweredByThisProgramStays() async {
+  /// What somebody chose stays, at quitting, restarting and updating.
+  @Test func aChosenBrightnessStaysAtQuitting() async {
     let stage = Stage()
-    let wire = FakeWire([.brightness: 20, .contrast: 75, .volume: 3])
+    let wire = FakeWire([.brightness: 80, .contrast: 75])
     stage.wires.wires[1] = wire
     let controls = stage.application.controls
     controls.ask(1)
     await controls.settle()
-    controls.set(.contrast, to: 0.9, on: 1)
-    controls.set(.volume, to: 0, on: 1)
+    controls.set(.brightness, to: 0.2, on: 1)
+    controls.set(.contrast, to: 0.1, on: 1)
     await controls.settle()
-    await controls.putBack(below: 0.5)
-    #expect(wire.values[.brightness] == 20)
-    #expect(wire.values[.volume] == 0)
-    #expect(wire.values[.contrast] == 93)
+    let (light, contrast) = (wire.values[.brightness], wire.values[.contrast])
+    #expect(light == 28 && contrast == 37)
+    await controls.putBack()
+    #expect(wire.values[.brightness] == light && wire.values[.contrast] == contrast)
   }
 
-  @Test func theLightOfMacOSIsBroughtBackToo() async {
+  @Test func whatGlowknobDidNotTouchStaysEvenWhenLow() async {
+    let stage = Stage()
+    let wire = FakeWire([.brightness: 5, .contrast: 75])
+    stage.wires.wires[1] = wire
+    let controls = stage.application.controls
+    controls.ask(1)
+    await controls.settle()
+    controls.set(.volume, to: 0, on: 1)
+    await controls.putBack()
+    #expect(wire.values[.brightness] == 5)
+  }
+
+  @Test func theLightOfMacOSStaysUnlessItCanHardlyBeSeen() async {
+    let stage = Stage()
+    stage.light.levels[1] = 0.8
+    let controls = stage.application.controls
+    controls.set(.brightness, to: 0.2, on: 1)
+    let chosen = stage.light.levels[1]
+    await controls.putBack()
+    #expect(stage.light.levels[1] == chosen)
+    controls.set(.brightness, to: 0, on: 1)
+    #expect(stage.light.levels[1] == 0.1)
+    await controls.putBack()
+    #expect(stage.light.levels[1] == 0.15)
+  }
+
+  /// The lines are looked up again after a change of the displays, and quitting reads them before it raises anything.
+  @Test func quittingAsksAgainAfterTheLinesWereForgotten() async {
+    let stage = Stage()
+    let wire = FakeWire([.brightness: 80])
+    stage.wires.wires[1] = wire
+    let controls = stage.application.controls
+    controls.ask(1)
+    await controls.settle()
+    controls.set(.brightness, to: 0, on: 1)
+    await controls.settle()
+    stage.displays.changed()
+    await controls.putBack()
+    #expect(wire.values[.brightness] == 15)
+  }
+
+  /// A signal must not make a person wait: a display that does not answer is given up after the limit.
+  @Test func endingDoesNotWaitForADisplayThatDoesNotAnswer() async {
+    let stage = Stage()
+    let wire = FakeWire([.brightness: 50])
+    stage.wires.wires[1] = wire
+    let controls = stage.application.controls
+    controls.ask(1)
+    await controls.settle()
+    controls.set(.brightness, to: 0, on: 1)
+    await controls.settle()
+    wire.goSilent()
+    let start = ContinuousClock.now
+    await stage.application.restoreBeforeEnding(within: .milliseconds(100))
+    #expect(ContinuousClock.now - start < .seconds(1))
+  }
+
+  @Test func endingRaisesWhatCanHardlyBeSeenBeforeItReturns() async {
     let stage = Stage()
     stage.light.levels[1] = 0.8
     stage.application.controls.set(.brightness, to: 0, on: 1)
-    #expect(stage.light.levels[1] == 0.1)
-    await stage.application.controls.putBack(below: 0.5)
-    #expect(stage.light.levels[1] == 0.8)
+    await stage.application.restoreBeforeEnding()
+    #expect(stage.light.levels[1] == 0.15)
   }
 
   /// The lines to the displays are looked up again, because macOS may have given a display another cable.
