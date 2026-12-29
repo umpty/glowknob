@@ -84,6 +84,16 @@ final class SliderRow: NSView {
   /// The menu hands its keys to the line that is chosen, so the arrows can move the slider.
   override var acceptsFirstResponder: Bool { true }
 
+  override func becomeFirstResponder() -> Bool {
+    isChosen = true
+    return true
+  }
+
+  override func resignFirstResponder() -> Bool {
+    isChosen = false
+    return true
+  }
+
   override func keyDown(with event: NSEvent) {
     switch event.keyCode {
     case 123, 125: step(-Self.step)

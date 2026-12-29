@@ -208,6 +208,11 @@ struct InterfaceTests {
     #expect(try edge(rows[1]) == 0)
     #expect(sliders[0].resignFirstResponder())
     #expect(try edge(rows[0]) == 0)
+    // The menu may give the keyboard to the line and not to the slider in it.
+    #expect(rows[1].becomeFirstResponder())
+    #expect(try edge(rows[1]) > 0)
+    #expect(rows[1].resignFirstResponder())
+    #expect(try edge(rows[1]) == 0)
   }
 
   @Test func theArrowKeysMoveASlider() throws {
