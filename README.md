@@ -17,7 +17,7 @@ The application is not signed with an Apple certificate. When the disk image was
 The face in the menu bar opens a menu with every display:
 
 - **Brightness** is the first slider. It changes the light of the display itself, and its lowest quarter makes the picture darker than the display can. A display that takes no commands is dimmed over the whole slider. At its left end everything can still be found.
-- The arrow keys move the slider that is chosen in the menu, one sixteenth at a time.
+- Tab chooses a slider in the menu, and the arrow keys move it.
 - **Contrast**, **Volume** and **Input** are there when the display has them. After a change of the input the picture of the Mac is gone from that display, and the buttons of the display bring it back too.
 - **Resolution** has every size that macOS offers for the display, with the sharp ones first, also those that System Settings leaves out. **Not Sharp** has the others.
 - **Refresh Rate** has those of the size in use. Another size keeps the refresh rate, or takes the next slower one.
