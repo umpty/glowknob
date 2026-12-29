@@ -74,7 +74,7 @@ In this order, each a slice that works by itself:
 
 ## Updates
 
-Not released yet. The application comes as a disk image with every release. An update is the next disk image. The application does not look for one. Preferences stay where they are, see [architecture.md](architecture.md#data).
+The application comes as a disk image with every release. An update is the next disk image. The application does not look for one. Preferences stay where they are, see [architecture.md](architecture.md#data).
 
 ## Budgets
 
