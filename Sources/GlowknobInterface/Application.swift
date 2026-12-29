@@ -75,6 +75,28 @@ package final class Application {
     lights.end()
   }
 
+  /// Raises what was lowered too far, and gives up after this long: a display that does not answer must not keep the
+  /// application from ending.
+  package func restoreBeforeEnding(within limit: Duration = .seconds(4)) async {
+    await withCheckedContinuation { (waiting: CheckedContinuation<Void, Never>) in
+      var isDone = false
+      let finish = {
+        if !isDone {
+          isDone = true
+          waiting.resume()
+        }
+      }
+      Task {
+        await controls.putBack()
+        finish()
+      }
+      Task {
+        try? await Task.sleep(for: limit)
+        finish()
+      }
+    }
+  }
+
   package func resume() { lights.resume() }
 
   private func follow() {

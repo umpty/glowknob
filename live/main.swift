@@ -438,6 +438,13 @@ for (name, codes) in routes where worked == nil {
 }
 print("     the keyboard route: \(worked ?? "none")")
 check("the arrow keys move the slider", worked != nil)
+restart()
+if openMenu() {
+  key(48)
+  wait(0.5)
+  picture("chosen")
+  key(53)
+}
 
 // MARK: The way back without seeing
 
@@ -450,9 +457,10 @@ func dark() {
 
 dark()
 if let running = running() { kill(running.processIdentifier, SIGTERM) }
+let endedAfter = waitFor(5) { light() == 100 && running() == nil }
 check(
-  "a signal to end gives the light back", waitFor(5) { light() == 100 && running() == nil } != nil,
-  "\(light())")
+  "a signal to end gives the light back at once", endedAfter.map { $0 < 2.5 } ?? false,
+  "\(endedAfter ?? 99) s")
 start()
 check("and it is as dark as it was, because that end was meant", 14...16 ~= light(), "\(light())")
 

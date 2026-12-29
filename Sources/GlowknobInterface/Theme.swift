@@ -5,6 +5,8 @@ enum Theme {
   enum Space {
     static let small: CGFloat = 8
     static let medium: CGFloat = 12
+    /// The space around the lit line of a menu.
+    static let lit: CGFloat = 5
     /// Where the text of a menu begins.
     static let menuEdge: CGFloat = 14
     static let large: CGFloat = 16
@@ -28,6 +30,8 @@ enum Theme {
 
   enum Radius {
     static let card: CGFloat = 12
+    /// The line that a menu lights up for the item that is chosen.
+    static let row: CGFloat = 6
   }
 
   enum Text {
@@ -40,6 +44,10 @@ enum Theme {
     /// The ground of rows that belong together.
     static let plate = NSColor(name: nil) {
       NSColor(white: $0.isDark ? 1 : 0, alpha: $0.isDark ? 0.06 : 0.04)
+    }
+    /// The ground of the slider that the keyboard has chosen, as the menu lights up an item.
+    static let chosen = NSColor(name: nil) {
+      NSColor(white: $0.isDark ? 1 : 0, alpha: $0.isDark ? 0.14 : 0.1)
     }
     /// The red of the system is too light for small words.
     static let problem = NSColor(name: nil) {

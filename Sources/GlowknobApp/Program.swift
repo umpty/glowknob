@@ -16,7 +16,8 @@ enum Program {
     usage: glowknob [--help | --version | --reset]
 
     Opened without a word it is the application in the menu bar.
-    --reset kills glowknob, forgets how dark the displays were, and brings their light and contrast up to half at least.
+    --reset kills glowknob, forgets how dark the displays were, and brings their light and contrast up to half at least, which it reads back.
+    Quitting leaves every brightness as it was, except one below 15 percent, which becomes 15.
     Exit codes: 0 done, 1 failed, 2 wrong usage.
     """
 
@@ -59,13 +60,17 @@ enum Program {
     let stuck = !others.allSatisfy(isGone)
     CGDisplayRestoreColorSyncSettings()
     Task {
-      let isDone = await Reset.run(
+      let failed = await Reset.run(
         controls: Controls(wires: SystemWires(), light: SystemOwnLight()), light: SystemOwnLight(),
         displays: SystemDisplays(), storage: defaults)
       defaults.synchronize()
       if stuck { warn("glowknob: a running glowknob did not end") }
-      if !isDone { warn("glowknob: not every display could be brought up") }
-      exit(stuck || !isDone ? Status.failure.rawValue : Status.success.rawValue)
+      for display in failed {
+        warn(
+          "glowknob: \(display.name) is not up when read again: set its light and contrast with the buttons of the display itself"
+        )
+      }
+      exit(stuck || !failed.isEmpty ? Status.failure.rawValue : Status.success.rawValue)
     }
     dispatchMain()
   }

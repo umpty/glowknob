@@ -21,35 +21,42 @@ package enum Reset {
   /// At least this share of the range of a display is left after it.
   package static let least = 0.5
 
-  /// Whether everything that could be seen was brought up. A display that said nothing, or that did not take it, is
-  /// not.
+  /// The displays that did not end up bright enough, read again after they were told. Nothing in it means that every
+  /// display that could be seen is up.
   package static func run(
     controls: Controls, light: any OwnLight, displays: any Displays, storage: any PreferencesStorage
-  ) async -> Bool {
+  ) async -> [Display] {
     storage.set(nil, forKey: Lights.storageKey)
     storage.set(nil, forKey: runningKey)
-    var isDone = true
+    var failed: [Display] = []
     for display in displays.all {
       if let level = light.level(of: display.id) {
-        if level < least, !light.set(least, on: display.id) { isDone = false }
+        if level < least { _ = light.set(least, on: display.id) }
         continue
       }
       controls.ask(display.id)
     }
     await controls.settle()
     let features = [Feature.brightness, .contrast]
+    var known: [UInt32: [Feature]] = [:]
     for display in displays.all {
-      if controls.isSilent(display.id) { isDone = false }
+      if controls.isSilent(display.id) { failed.append(display) }
       for feature in features { controls.lift(feature, of: display.id, to: least) }
+      known[display.id] = features.filter { controls.reading($0, of: display.id) != nil }
     }
     await controls.settle()
-    for display in displays.all {
-      for feature in features {
-        if let reading = controls.reading(feature, of: display.id), reading.share < least {
-          isDone = false
-        }
+    for display in displays.all where !failed.contains(where: { $0.id == display.id }) {
+      if let level = light.level(of: display.id) {
+        if level < least - 0.001 { failed.append(display) }
+        continue
       }
+      guard !(known[display.id] ?? []).isEmpty else { continue }
+      await controls.reread(display.id)
+      let isUp = (known[display.id] ?? []).allSatisfy {
+        (controls.reading($0, of: display.id)?.share ?? 0) >= least - 0.01
+      }
+      if !isUp { failed.append(display) }
     }
-    return isDone
+    return failed
   }
 }

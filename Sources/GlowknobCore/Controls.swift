@@ -40,9 +40,8 @@ package final class Controls {
   private let light: any OwnLight
   private let pause: @Sendable (Duration) async -> Void
   private var lines: [UInt32: Line] = [:]
-  /// What the light and the contrast were before this program first changed them.
-  private var originals: [UInt32: [Feature: UInt16]] = [:]
-  private var ownOriginals: [UInt32: Double] = [:]
+  /// The displays whose light or contrast this program changed.
+  private var touched: Set<UInt32> = []
   private var tasks: [Task<Void, Never>] = []
 
   package init(
@@ -137,8 +136,8 @@ package final class Controls {
   package func set(_ feature: Feature, to share: Double, on display: UInt32) {
     guard share.isFinite else { return }
     let share = min(1, max(0, share))
-    if feature == .brightness, let level = light.level(of: display) {
-      ownOriginals[display] = ownOriginals[display] ?? level
+    if feature == .brightness, light.level(of: display) != nil {
+      touched.insert(display)
       _ = light.set(feature.floor + (1 - feature.floor) * share, on: display)
       return
     }
@@ -151,9 +150,7 @@ package final class Controls {
     guard let line = lines[display], let old = line.readings[feature] else { return }
     let value = feature == .input ? value : min(old.most, max(value, old.floorValue(feature)))
     guard old.value != value else { return }
-    if feature.floor > 0 {
-      originals[display, default: [:]][feature] = originals[display]?[feature] ?? old.value
-    }
+    if feature.floor > 0 { touched.insert(display) }
     line.readings[feature]?.value = value
     line.wanted[feature] = value
     guard !line.isSending else { return }
@@ -185,24 +182,32 @@ package final class Controls {
     changed(display)
   }
 
-  /// Gives back the light and the contrast that this program brought below this share, and nothing else.
-  package func putBack(below share: Double) async {
+  /// The darkest that glowknob leaves a display at when it ends: a picture that can hardly be seen is a way into
+  /// trouble, and what somebody chose above it is theirs.
+  package static let leastAtEnd = 0.15
+
+  /// Raises what this program lowered to where it can still be seen, and leaves everything else as it is.
+  package func putBack() async {
     await settle()
-    for display in originals.keys { ask(display) }
+    for display in touched { ask(display) }
     await settle()
-    for (display, level) in ownOriginals {
-      if let now = light.level(of: display), now < share, level > now {
-        _ = light.set(level, on: display)
+    for display in touched {
+      if let level = light.level(of: display), level < Self.leastAtEnd {
+        _ = light.set(Self.leastAtEnd, on: display)
+      }
+      for feature in [Feature.brightness, .contrast] {
+        lift(feature, of: display, to: Self.leastAtEnd)
       }
     }
-    for (display, features) in originals {
-      for (feature, value) in features {
-        guard let reading = lines[display]?.readings[feature], reading.share < share,
-          value > reading.value
-        else { continue }
-        set(feature, toValue: value, on: display)
-      }
-    }
+    await settle()
+  }
+
+  /// Reads again what the display says, so that what is shown was not only sent.
+  package func reread(_ display: UInt32) async {
+    await settle()
+    lines[display]?.readings[.brightness] = nil
+    lines[display]?.readings[.contrast] = nil
+    ask(display)
     await settle()
   }
 
