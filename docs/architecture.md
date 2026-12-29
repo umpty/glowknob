@@ -2,7 +2,7 @@
 
 ## Context
 
-glowknob is a menu bar application. It reads and changes the displays through CoreGraphics. It opens no network connection. The live tests look for one.
+glowknob is a menu bar application. It reads and changes the displays through CoreGraphics. It opens no network connection.
 
 ## Components
 
@@ -64,7 +64,7 @@ Out of scope: a program that already runs as the same user, which can change the
 
 ## Constraints
 
-macOS 15, 26 and 27, on Apple silicon and Intel. The live tests run on Apple silicon.
+macOS 15, 26 and 27, on Apple silicon and Intel.
 
 | Budget | Target | Measured by |
 |---|---|---|
