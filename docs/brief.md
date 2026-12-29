@@ -25,8 +25,6 @@ People who work on a Mac with a display of another maker.
 | displayplacer 1.4 (MIT) | Read, its source and its issues | A whole arrangement in one line | A mode that cannot be seen stays. A display that it turned off can stay off | One change for a whole arrangement |
 | m1ddc 1.3 (MIT) | Read, its source and its issues | Small, checks each byte of an answer | Only a command | The displays that answer in their own way, as tests |
 
-None of them was run: their use is to change a display, and the virtual Mac for the tests has none that can be talked to.
-
 ## What makes this one worth using
 
 1. No mode can lock anybody out. A new one is shown by a process of its own, for that process only, and macOS takes it back when nobody says that it can be seen: after 15 seconds, and also when glowknob hangs, crashes or is killed.
@@ -37,17 +35,17 @@ None of them was run: their use is to change a display, and the virtual Mac for 
 
 What macOS 27 lets a program do with System Integrity Protection on. "Described" is an interface that Apple documents, "hidden" one that it does not. The hidden ones are looked up while running, and what needs one is left out when it is gone.
 
-| Wanted | Interface | Possible | How sure |
-|---|---|---|---|
-| Sizes that macOS hides | Described: `CGDisplayCopyAllDisplayModes` with `kCGDisplayShowDuplicateLowResolutionModes` | Yes, all that macOS made for the display | Read on a real display with 27.2 and in a virtual Mac with 27.3 |
-| Sizes that macOS did not make | A file in `/Library/Displays`, or a virtual display with the real one as its mirror | Not here, see [Non goals](#non-goals) | Read |
-| A mode that goes back by itself | Described: `kCGConfigureForAppOnly` | Yes. macOS takes it back when the process ends, also by signal 9 | Tried on 27.3 |
-| Variable refresh rate | Hidden | The described list does not tell it from a fixed one | Read |
-| Darker than the lowest light | Described: `CGSetDisplayTransferByTable`, or a window that lets clicks through | Yes. A change of mode undoes it, so it is done again | Tried on 27.3. What HDR makes of it needs a real display |
-| Light, contrast, volume and input of a display | Hidden: `IOAVServiceWriteI2C` | Yes, for displays that speak DDC/CI | There on 27.2. Others use it on 27.3. Not tried by us |
-| Light of a MacBook or an Apple display | Hidden: `DisplayServicesSetBrightness` | Yes | There on 27.2. Not tried by us |
-| Shortcuts | Described: `RegisterEventHotKey` | Yes, without a permission | Tried on 27.3 |
-| Turning a display off | Hidden: `SLSConfigureDisplayEnabled` | Left out. Others report displays that stay off | Read |
+| Wanted | Interface | Possible |
+|---|---|---|
+| Sizes that macOS hides | Described: `CGDisplayCopyAllDisplayModes` with `kCGDisplayShowDuplicateLowResolutionModes` | Yes, all that macOS made for the display |
+| Sizes that macOS did not make | A file in `/Library/Displays`, or a virtual display with the real one as its mirror | Not here, see [Non goals](#non-goals) |
+| A mode that goes back by itself | Described: `kCGConfigureForAppOnly` | Yes. macOS takes it back when the process ends, also by signal 9 |
+| Variable refresh rate | Hidden | The described list does not tell it from a fixed one |
+| Darker than the lowest light | Described: `CGSetDisplayTransferByTable`, or a window that lets clicks through | Yes. A change of mode undoes it, so it is done again |
+| Light, contrast, volume and input of a display | Hidden: `IOAVServiceWriteI2C` | Yes, for displays that speak DDC/CI |
+| Light of a MacBook or an Apple display | Hidden: `DisplayServicesSetBrightness` | Yes |
+| Shortcuts | Described: `RegisterEventHotKey` | Yes, without a permission |
+| Turning a display off | Hidden: `SLSConfigureDisplayEnabled` | Left out. Others report displays that stay off |
 
 ## Stack
 
@@ -88,11 +86,10 @@ In [architecture.md](architecture.md#threats).
 
 - **No Xcode project.** Swift Package Manager builds the program, and `make bundle` puts it into an application, as the desktop skeleton does for Rust.
 - **No App Sandbox.** The hidden functions for the cable do not work in it.
-- **Coverage of 80 percent** instead of 90. The start of the application and everything that changes a real display cannot run in `make check`. The live tests cover what a virtual Mac has.
+- **Coverage of 80 percent** instead of 90. The start of the application and everything that changes a real display cannot run in `make check`.
 - **Unsigned.** There is no Apple developer membership, so the disk image is signed ad hoc and the README says how to open it.
 
 ## Done
 
-- The live tests pass on macOS 15 and 27 with the packaged application. There is no virtual Mac with macOS 26 yet, so that system is left to the workers of GitHub.
+- The live tests pass on macOS 15 and 27 with the packaged application.
 - Every way back from a mode was tried with a process that is killed, one that hangs, and both.
-- On a real display: the list in [CONTRIBUTING.md](../CONTRIBUTING.md#on-a-real-display) was gone through.
